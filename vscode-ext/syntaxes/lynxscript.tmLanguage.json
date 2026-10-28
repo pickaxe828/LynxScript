@@ -83,7 +83,7 @@
 			},
 			{
 				"name": "keyword.declaration.lynxscript",
-				"match": "\\b(function|let|link)\\b"
+				"match": "\\b(function|let|import|from|site)\\b"
 			}]
 		},
 		"operators": {
