@@ -32,7 +32,7 @@ lync -c ./src/main.lxs
 - [x] Event handlers
 - [x] Raw CatWeb block ID calls
 - [x] In-language standard library implementation
-- [ ] Link statement (Importing site JSON files and reference UI objects)
+- [ ] Import statement (modules and site JSON UI objects)
 - [ ] Arbitary expression compilation (binary, boolean)
 - [ ] Return statements
 - [ ] If statements
