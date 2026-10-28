@@ -1,12 +1,12 @@
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::vec;
 
 use crate::codegen;
 use crate::parser;
 use crate::parser::BinOperator;
-use crate::parser::Item;
 
 use anyhow;
-use regex_macro::{regex};
 
 use self::symbol_table::{SymbolTable, SymbolType};
 
@@ -63,15 +63,22 @@ pub struct Compiler {
   state: CompilerState,
   symbol_table: SymbolTable,
   scope_stack: Vec<symbol_table::ScopeId>,
+  base_dir: PathBuf,
 }
 
 impl Compiler {
   pub fn new(syntax_tree: parser::Program) -> Self {
+    let base_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    Self::new_with_base_dir(syntax_tree, base_dir)
+  }
+
+  pub fn new_with_base_dir(syntax_tree: parser::Program, base_dir: PathBuf) -> Self {
     let mut temp = Self {
       syntax_tree,
       state: CompilerState::new(),
       symbol_table: SymbolTable::new(),
       scope_stack: Vec::new(),
+      base_dir,
     };
     let root_scope = temp.symbol_table.root_scope();
     temp.scope_stack.push(root_scope);
@@ -82,6 +89,9 @@ impl Compiler {
 
   // TODO: See if the implementation is correct
   pub fn compile(self: &mut Compiler) -> codegen::Program {
+    self.resolve_imports()
+      .expect("Import resolution should succeed");
+
     // Temporarily take the main_block out of self to avoid borrow conflict
     // This leaves an empty Vec inside self.syntax_tree.main_block temporarily
     let main_block = std::mem::take(&mut self.syntax_tree.main_block);
@@ -170,7 +180,6 @@ impl Compiler {
 
   fn compile_statement(self: &mut Compiler, stmt: &parser::Statement) -> codegen::Statement {
     match stmt {
-      // TODO: Implement link statement compilation
       parser::Statement::Expression { expr } => {
         codegen::Statement {
           dependencies: self.compile_expression(expr).dependencies,
@@ -178,8 +187,145 @@ impl Compiler {
         }
       },
       parser::Statement::Assignment { lhs, rhs } => todo!("Assignment statement compilation to be implemented: {:?} = {:?}", lhs, rhs),
-      parser::Statement::Link { path } => todo!("Linking CatWeb JSON to object identifiers to be implemented: {}", path),
     }
+  }
+
+  fn resolve_imports(&mut self) -> Result<(), anyhow::Error> {
+    if self.syntax_tree.import_statements.is_empty() {
+      return Ok(());
+    }
+
+    let mut imported_items = Vec::new();
+    let mut visited = HashSet::new();
+
+    let import_statements = self.syntax_tree.import_statements.clone();
+    for import_stmt in import_statements {
+      let import_path = self.resolve_import_path(&self.base_dir, &import_stmt.path);
+      if import_stmt.is_site {
+        self.import_site_objects(&import_path, &import_stmt.identifiers)?;
+      } else {
+        let mut items = self.load_module_items(&import_path, &import_stmt.identifiers, &mut visited)?;
+        imported_items.append(&mut items);
+      }
+    }
+
+    if !imported_items.is_empty() {
+      let mut merged = Vec::with_capacity(imported_items.len() + self.syntax_tree.main_block.len());
+      merged.append(&mut imported_items);
+      merged.append(&mut self.syntax_tree.main_block);
+      self.syntax_tree.main_block = merged;
+    }
+
+    Ok(())
+  }
+
+  fn resolve_import_path(&self, base_dir: &Path, import_path: &str) -> PathBuf {
+    let path = PathBuf::from(import_path);
+    if path.is_absolute() {
+      path
+    } else {
+      base_dir.join(path)
+    }
+  }
+
+  fn load_module_items(
+    &mut self,
+    path: &Path,
+    identifiers: &[String],
+    visited: &mut HashSet<PathBuf>,
+  ) -> Result<Vec<parser::Item>, anyhow::Error> {
+    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if !visited.insert(canonical) {
+      return Ok(Vec::new());
+    }
+
+    let input = std::fs::read_to_string(path)?;
+    let mut parser = parser::Parser::new();
+    let program = parser.parse_program_from_str(&input)?;
+
+    let module_base_dir = path
+      .parent()
+      .map(Path::to_path_buf)
+      .unwrap_or_else(|| self.base_dir.clone());
+    let mut imported_items = self.resolve_imports_for_module(&program.import_statements, &module_base_dir, visited)?;
+    let mut selected_items = self.select_imported_items(&program.main_block, identifiers)?;
+    imported_items.append(&mut selected_items);
+
+    Ok(imported_items)
+  }
+
+  fn resolve_imports_for_module(
+    &mut self,
+    import_statements: &[parser::ImportStatement],
+    base_dir: &Path,
+    visited: &mut HashSet<PathBuf>,
+  ) -> Result<Vec<parser::Item>, anyhow::Error> {
+    let mut imported_items = Vec::new();
+
+    for import_stmt in import_statements {
+      let import_path = self.resolve_import_path(base_dir, &import_stmt.path);
+      if import_stmt.is_site {
+        self.import_site_objects(&import_path, &import_stmt.identifiers)?;
+      } else {
+        let mut items = self.load_module_items(&import_path, &import_stmt.identifiers, visited)?;
+        imported_items.append(&mut items);
+      }
+    }
+
+    Ok(imported_items)
+  }
+
+  fn select_imported_items(
+    &self,
+    items: &[parser::Item],
+    identifiers: &[String],
+  ) -> Result<Vec<parser::Item>, anyhow::Error> {
+    if identifiers.is_empty() {
+      return Ok(items.to_vec());
+    }
+
+    let requested: HashSet<String> = identifiers.iter().cloned().collect();
+    let mut selected = Vec::new();
+    let mut pending_attributes = Vec::new();
+    let mut found = HashSet::new();
+
+    for item in items {
+      match item {
+        parser::Item::Attribute(_) => pending_attributes.push(item.clone()),
+        parser::Item::FunctionDeclaration(func) => {
+          let exported_name = Self::exported_name(func, &pending_attributes);
+          if requested.contains(&exported_name) {
+            found.insert(exported_name);
+            selected.extend(pending_attributes.drain(..));
+            selected.push(item.clone());
+          } else {
+            pending_attributes.clear();
+          }
+        }
+      }
+    }
+
+    let missing: Vec<String> = requested
+      .difference(&found)
+      .cloned()
+      .collect();
+    if !missing.is_empty() {
+      return Err(anyhow::anyhow!("Missing imports: {}", missing.join(", ")));
+    }
+
+    Ok(selected)
+  }
+
+  fn exported_name(func: &parser::FunctionDeclaration, attributes: &[parser::Item]) -> String {
+    let export_as = attributes.iter().find_map(|item| match item {
+      parser::Item::Attribute(parser::Attribute::ExportAs(name)) => Some(name.clone()),
+      _ => None,
+    });
+    export_as.unwrap_or_else(|| func.name.clone())
+  }
+
+  fn import_site_objects(&mut self, path: &Path, identifiers: &[String]) -> Result<(), anyhow::Error> {
+    todo!()
   }
 
   fn compile_expression(self: &mut Compiler, expr: &parser::Expression) -> codegen::Expression {
@@ -225,6 +371,7 @@ impl Compiler {
       },
       parser::Expression::Call { function, arguments } => self.compile_call(function, arguments),
       parser::Expression::BinOperation { lhs, op, rhs } => {
+        // FIXME: Wrong implementation: Binary operations are not compiled with primitive calls
         // TODO: Operator overloading?
         let lhs_compiled = self.compile_expression(lhs);
         let rhs_compiled = self.compile_expression(rhs);
@@ -345,11 +492,11 @@ impl Compiler {
   /// Returns call signature string for given binary operator
   pub fn map_bin_op(op: &BinOperator) -> String {
     match op {
-      &BinOperator::Addition => "add".to_string(),
-      &BinOperator::Subtraction => "sub".to_string(),
-      &BinOperator::Multiplication => "mul".to_string(),
-      &BinOperator::Division => "div".to_string(),
-      &BinOperator::Power => "pow".to_string(),
+      &BinOperator::Addition => "ADD".to_string(),
+      &BinOperator::Subtraction => "SUB".to_string(),
+      &BinOperator::Multiplication => "MUL".to_string(),
+      &BinOperator::Division => "DIV".to_string(),
+      &BinOperator::Power => "POW".to_string(),
       // &BinOperator::Dot => panic!("Dot cannot be mapped to call signature"),
       // &BinOperator::Comma => panic!("Comma cannot be mapped to call signature"),
       op_rest => panic!("Binary operator {:?} cannot be mapped to call signature", op_rest),

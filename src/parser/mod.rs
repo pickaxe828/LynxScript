@@ -9,8 +9,15 @@ mod test;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct Program {
-  pub link_statements: Vec<Statement>,
+  pub import_statements: Vec<ImportStatement>,
   pub main_block: Vec<Item>,
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub struct ImportStatement {
+  pub identifiers: Vec<String>,
+  pub path: String,
+  pub is_site: bool,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -41,9 +48,6 @@ pub enum Statement {
   Assignment {
     lhs: Expression,
     rhs: Expression,
-  },
-  Link { 
-    path: String 
   },
 }
 
@@ -143,8 +147,10 @@ impl Parser {
     program_body.pop().expect("EOF at the end of program body should not be empty"); // Remove EOF
     Ok(
       Program {
-        // TODO: Implement link logic
-        link_statements: vec![],
+        import_statements: program_header
+          .into_iter()
+          .map(|pair| self.parse_import_statement(pair))
+          .collect::<Result<Vec<ImportStatement>, anyhow::Error>>()?,
         main_block: program_body.into_iter()
           .filter_map(|pair| self.parse_item(pair).ok().flatten())
           .collect::<Vec<Item>>(),
@@ -242,8 +248,6 @@ impl Parser {
           rule => unreachable!("Expected assignment statement, found {:?}", rule),
         }
       },
-      // TODO: Implement link statement parsing
-      Rule::LinkStatement => todo!(),
       rule => unreachable!("Expected statement, found {:?}", rule),
     }
   }
@@ -335,5 +339,48 @@ impl Parser {
       },
       expr => Ok(vec![expr]),
     }
+  }
+
+  fn parse_import_statement(self: &Parser, input: Pair<Rule>) -> Result<ImportStatement, anyhow::Error> {
+    let mut identifiers = Vec::new();
+    let mut is_site = false;
+    let mut path: Option<String> = None;
+
+    for pair in input.into_inner() {
+      match pair.as_rule() {
+        Rule::IdentifierList => {
+          identifiers = pair
+            .into_inner()
+            .filter_map(|inner| match inner.as_rule() {
+              Rule::Identifier => Some(inner.as_str().to_string()),
+              _ => None,
+            })
+            .collect();
+        }
+        Rule::SiteKeyword => {
+          is_site = true;
+        }
+        Rule::string_literal => {
+          path = Some(Self::parse_string_literal(pair));
+        }
+        rule => unreachable!("Unexpected rule in import statement: {:?}", rule),
+      }
+    }
+
+    Ok(ImportStatement {
+      identifiers,
+      path: path.ok_or_else(|| anyhow::anyhow!("Import statement missing path"))?,
+      is_site,
+    })
+  }
+
+  fn parse_string_literal(input: Pair<Rule>) -> String {
+    input
+      .as_str()
+      .strip_prefix('"')
+      .expect("Expected quotation around string literal")
+      .strip_suffix('"')
+      .expect("Expected quotation around string literal")
+      .to_string()
   }
 }

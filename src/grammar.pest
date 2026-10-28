@@ -1,11 +1,13 @@
 // TODO: If statements/ expressions
 // TODO: Loops/ continue/ break
 
-program = { SOI ~ LinkStatementList ~ TopLevelMainBlock ~ EOI }
+program = { SOI ~ ImportStatementList ~ TopLevelMainBlock ~ EOI }
 
-LinkStatementList = { LinkStatement* }
+ImportStatementList = { ImportStatement* }
 
-LinkStatement = { "link" ~ string_literal ~ ";" }
+ImportStatement = { "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ "from" ~ string_literal ~ ";" }
+IdentifierList = { (Identifier ~ ",")* ~ Identifier? }
+SiteKeyword = { "site" }
 
 TopLevelMainBlock = _{
   Item*

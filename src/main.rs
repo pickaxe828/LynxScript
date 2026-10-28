@@ -15,7 +15,7 @@ pub struct Args {
   compile: String,
 
   /// Output file
-  #[arg(short, long, default_value = None)]
+  #[arg(short, long)]
   output: Option<String>,
 }
 
@@ -25,9 +25,13 @@ fn main() {
   // Read file ./test.lxs
 
   let input = std::fs::read_to_string(&args.compile).expect("File read error");
+  let base_dir = std::path::Path::new(&args.compile)
+    .parent()
+    .unwrap_or_else(|| std::path::Path::new("."))
+    .to_path_buf();
   let mut parser = parser::Parser::new();
   let syntax_tree = parser.parse_program_from_str(&input).unwrap();
-  let mut compiler = compiler::Compiler::new(syntax_tree.clone());
+  let mut compiler = compiler::Compiler::new_with_base_dir(syntax_tree.clone(), base_dir);
   let program = compiler.compile();
   let generator = codegen::CWBlockScriptGenerator::new();
   let script = generator.generate(program);
