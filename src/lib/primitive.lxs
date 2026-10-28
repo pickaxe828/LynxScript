@@ -1,0 +1,732 @@
+#[export_as("LOG")]
+#[inline]
+function log(param_0) {
+  #0(#"Log", param_0);
+}
+
+#[export_as("WARN")]
+#[inline]
+function warn(param_0) {
+  #1(#"Warn", param_0);
+}
+
+#[export_as("ERROR")]
+#[inline]
+function error(param_0) {
+  #2(#"Error", param_0);
+}
+
+#[export_as("WAIT")]
+#[inline]
+function wait(param_0) {
+  #3(#"Wait", param_0, #"seconds");
+}
+
+#[export_as("NAV_REDIRECT")]
+#[inline]
+function nav_redirect(param_0) {
+  #4(#"Redirect to", param_0);
+}
+
+#[export_as("AUDIO_PLAY")]
+#[inline]
+function audio_play(param_0, param_1) {
+  #5(#"Play audio", param_0, #"→", param_1);
+}
+
+#[export_as("AUDIO_STOP_ALL")]
+#[inline]
+function audio_stop_all() {
+  #7(#"Stop all audio");
+}
+
+#[export_as("LOOK_HIDE")]
+#[inline]
+function look_hide(param_0) {
+  #8(#"Make", param_0, #"invisible");
+}
+
+#[export_as("LOOK_SHOW")]
+#[inline]
+function look_show(param_0) {
+  #9(#"Make", param_0, #"visible");
+}
+
+#[export_as("LOOK_SET_TEXT")]
+#[inline]
+function look_set_text(param_0, param_1) {
+  #10(#"Set", param_0, #"text to", param_1);
+}
+
+#[export_as("VAR_SET")]
+#[inline]
+function var_set(param_0, param_1) {
+  #11(#"Set", param_0, #"to", param_1);
+}
+
+#[export_as("VAR_INC")]
+#[inline]
+function var_inc(param_0, param_1) {
+  #12(#"Increase", param_0, #"by", param_1);
+}
+
+#[export_as("VAR_DEC")]
+#[inline]
+function var_dec(param_0, param_1) {
+  #13(#"Decrease", param_0, #"by", param_1);
+}
+
+#[export_as("VAR_MUL")]
+#[inline]
+function var_mul(param_0, param_1) {
+  #14(#"Multiply", param_0, #"by", param_1);
+}
+
+#[export_as("VAR_DIV")]
+#[inline]
+function var_div(param_0, param_1) {
+  #15(#"Divide", param_0, #"by", param_1);
+}
+
+#[export_as("VAR_ROUND")]
+#[inline]
+function var_round(param_0) {
+  #16(#"Round", param_0);
+}
+
+#[export_as("VAR_FLOOR")]
+#[inline]
+function var_floor(param_0) {
+  #17(#"Floor", param_0);
+}
+
+#[export_as("IF_EQ")]
+#[inline]
+function if_eq(param_0, param_1) {
+  #18(#"If", param_0, #"is equal to", param_1);
+}
+
+#[export_as("IF_NEQ")]
+#[inline]
+function if_neq(param_0, param_1) {
+  #19(#"If", param_0, #"is not equal to", param_1);
+}
+
+#[export_as("IF_GT")]
+#[inline]
+function if_gt(param_0, param_1) {
+  #20(#"If", param_0, #"is greater than", param_1);
+}
+
+#[export_as("IF_LT")]
+#[inline]
+function if_lt(param_0, param_1) {
+  #21(#"If", param_0, #"is lower than", param_1);
+}
+
+#[export_as("REPEAT")]
+#[inline]
+function repeat(param_0) {
+  #22(#"Repeat", param_0, #"times");
+}
+
+#[export_as("REPEAT_FOREVER")]
+#[inline]
+function repeat_forever() {
+  #23(#"Repeat forever");
+}
+
+#[export_as("BREAK")]
+#[inline]
+function break() {
+  #24(#"Break");
+}
+
+#[export_as("END")]
+#[inline]
+function end() {
+  #25(#"end");
+}
+
+#[export_as("AUDIO_PLAY_LOOP")]
+#[inline]
+function audio_play_loop(param_0, param_1) {
+  #26(#"Play looped audio", param_0, #"→", param_1);
+}
+
+#[export_as("VAR_RANDOM")]
+#[inline]
+function var_random(param_0, param_1, param_2) {
+  #27(#"Set", param_0, #"to random", param_1, #"-", param_2);
+}
+
+#[export_as("INPUT_GET_TEXT")]
+#[inline]
+function input_get_text(param_0, param_1) {
+  #30(#"Get text from", param_0, #"→", param_1);
+}
+
+#[export_as("LOOK_SET_PROP")]
+#[inline]
+function look_set_prop(param_0, param_1, param_2) {
+  #31(#"Set", param_0, #"of", param_1, #"to", param_2);
+}
+
+#[export_as("NET_BROADCAST_PAGE")]
+#[inline]
+function net_broadcast_page(param_0) {
+  #32(#"Broadcast", param_0, #"across page");
+}
+
+#[export_as("NET_BROADCAST_SITE")]
+#[inline]
+function net_broadcast_site(param_0) {
+  #33(#"Broadcast", param_0, #"across site");
+}
+
+#[export_as("COOKIE_SET")]
+#[inline]
+function cookie_set(param_0, param_1) {
+  #34(#"Set", param_0, #"to", param_1);
+}
+
+#[export_as("COOKIE_INC")]
+#[inline]
+function cookie_inc(param_0, param_1) {
+  #35(#"Increase", param_0, #"by", param_1);
+}
+
+#[export_as("COOKIE_GET")]
+#[inline]
+function cookie_get(param_0, param_1) {
+  #36(#"Get cookie", param_0, #"→", param_1);
+}
+
+#[export_as("IF_CONTAINS")]
+#[inline]
+function if_contains(param_0, param_1) {
+  #37(#"If", param_0, #"contains", param_1);
+}
+
+#[export_as("IF_NOT_CONTAINS")]
+#[inline]
+function if_not_contains(param_0, param_1) {
+  #38(#"If", param_0, #"doesn't contain", param_1);
+}
+
+#[export_as("LOOK_GET_PROP")]
+#[inline]
+function look_get_prop(param_0, param_1, param_2) {
+  #39(#"Get", param_0, #"of", param_1, #"→", param_2);
+}
+
+#[export_as("VAR_POW")]
+#[inline]
+function var_pow(param_0, param_1) {
+  #40(#"Raise", param_0, #"to the power of", param_1);
+}
+
+#[export_as("VAR_MOD")]
+#[inline]
+function var_mod(param_0, param_1) {
+  #41(param_0, #"modulo", param_1);
+}
+
+#[export_as("STR_SUB")]
+#[inline]
+function str_sub(param_0, param_1, param_2) {
+  #42(#"Sub", param_0, param_1, #"-", param_2);
+}
+
+#[export_as("STR_REPLACE")]
+#[inline]
+function str_replace(param_0, param_1, param_2) {
+  #43(#"Replace", param_0, #"in", param_1, #"by", param_2);
+}
+
+#[export_as("IF_AND")]
+#[inline]
+function if_and(param_0, param_1) {
+  #44(#"If", param_0, #"AND", param_1);
+}
+
+#[export_as("IF_OR")]
+#[inline]
+function if_or(param_0, param_1) {
+  #45(#"If", param_0, #"OR", param_1);
+}
+
+#[export_as("IF_NOR")]
+#[inline]
+function if_nor(param_0, param_1) {
+  #46(#"If", param_0, #"NOR", param_1);
+}
+
+#[export_as("IF_XOR")]
+#[inline]
+function if_xor(param_0, param_1) {
+  #47(#"If", param_0, #"XOR", param_1);
+}
+
+#[export_as("STR_LEN")]
+#[inline]
+function str_len(param_0, param_1) {
+  #48(#"Get length of", param_0, #"→", param_1);
+}
+
+#[export_as("LOOK_DUPLICATE")]
+#[inline]
+function look_duplicate(param_0, param_1) {
+  #49(#"Duplicate", param_0, #"→", param_1);
+}
+
+#[export_as("LOOK_DELETE")]
+#[inline]
+function look_delete(param_0) {
+  #50(#"Delete", param_0);
+}
+
+#[export_as("USER_GET_NAME")]
+#[inline]
+function user_get_name(param_0) {
+  #51(#"Get local username →", param_0);
+}
+
+#[export_as("USER_GET_ID")]
+#[inline]
+function user_get_id(param_0) {
+  #52(#"Get local user ID →", param_0);
+}
+
+#[export_as("USER_GET_DISPLAY")]
+#[inline]
+function user_get_display(param_0) {
+  #53(#"Get local display name →", param_0);
+}
+
+#[export_as("TABLE_CREATE")]
+#[inline]
+function table_create(param_0) {
+  #54(#"Create table", param_0);
+}
+
+#[export_as("TABLE_SET")]
+#[inline]
+function table_set(param_0, param_1, param_2) {
+  #55(#"Set entry", param_0, #"of", param_1, #"to", param_2);
+}
+
+#[export_as("TABLE_GET")]
+#[inline]
+function table_get(param_0, param_1, param_2) {
+  #56(#"Get entry", param_0, #"of", param_1, #"→", param_2);
+}
+
+#[export_as("STR_SPLIT")]
+#[inline]
+function str_split(param_0, param_1, param_2) {
+  #57(#"Split", param_0, param_1, #"→", param_2);
+}
+
+#[export_as("HIER_PARENT")]
+#[inline]
+function hier_parent(param_0, param_1) {
+  #58(#"Parent", param_0, #"under", param_1);
+}
+
+#[export_as("TABLE_LEN")]
+#[inline]
+function table_len(param_0, param_1) {
+  #59(#"Get length of", param_0, #"→", param_1);
+}
+
+#[export_as("COOKIE_DEL")]
+#[inline]
+function cookie_del(param_0) {
+  #62(#"Delete cookie", param_0);
+}
+
+#[export_as("FUNC_RUN_BG")]
+#[inline]
+function func_run_bg(param_0, param_1) {
+  #63(#"Run function in background", param_0, param_1);
+}
+
+#[export_as("TABLE_SET_OBJ")]
+#[inline]
+function table_set_obj(param_0, param_1, param_2) {
+  #66(#"Set entry", param_0, #"of", param_1, #"to", param_2);
+}
+
+#[export_as("NAV_GET_QUERY")]
+#[inline]
+function nav_get_query(param_0, param_1) {
+  #67(#"Get query string parameter", param_0, #"→", param_1);
+}
+
+#[export_as("TIME_GET_UNIX")]
+#[inline]
+function time_get_unix(param_0) {
+  #68(#"Get unix timestamp →", param_0);
+}
+
+#[export_as("STR_LOWER")]
+#[inline]
+function str_lower(param_0, param_1) {
+  #69(#"Lower", param_0, #"→", param_1);
+}
+
+#[export_as("STR_UPPER")]
+#[inline]
+function str_upper(param_0, param_1) {
+  #70(#"Upper", param_0, #"→", param_1);
+}
+
+#[export_as("TIME_FORMAT_NOW")]
+#[inline]
+function time_format_now(param_0, param_1) {
+  #71(#"Format current date/time", param_0, #"→", param_1);
+}
+
+#[export_as("TIME_FORMAT_UNIX")]
+#[inline]
+function time_format_unix(param_0, param_1, param_2) {
+  #72(#"Format from unix", param_0, param_1, #"→", param_2);
+}
+
+#[export_as("AUDIO_SET_VOL")]
+#[inline]
+function audio_set_vol(param_0, param_1) {
+  #73(#"Set volume of", param_0, #"to", param_1);
+}
+
+#[export_as("AUDIO_STOP")]
+#[inline]
+function audio_stop(param_0) {
+  #74(#"Stop audio", param_0);
+}
+
+#[export_as("AUDIO_PAUSE")]
+#[inline]
+function audio_pause(param_0) {
+  #75(#"Pause audio", param_0);
+}
+
+#[export_as("AUDIO_RESUME")]
+#[inline]
+function audio_resume(param_0) {
+  #76(#"Resume audio", param_0);
+}
+
+#[export_as("AUDIO_SET_SPEED")]
+#[inline]
+function audio_set_speed(param_0, param_1) {
+  #77(#"Set speed of", param_0, #"to", param_1);
+}
+
+#[export_as("VAR_CEIL")]
+#[inline]
+function var_ceil(param_0) {
+  #78(#"Ceil", param_0);
+}
+
+#[export_as("IF_MOUSE_LEFT")]
+#[inline]
+function if_mouse_left() {
+  #79(#"If left mouse button down");
+}
+
+#[export_as("IF_MOUSE_MIDDLE")]
+#[inline]
+function if_mouse_middle() {
+  #80(#"If middle mouse button down");
+}
+
+#[export_as("IF_MOUSE_RIGHT")]
+#[inline]
+function if_mouse_right() {
+  #81(#"If right mouse button down");
+}
+
+#[export_as("IF_KEY_DOWN")]
+#[inline]
+function if_key_down(param_0) {
+  #82(#"If", param_0, #"down");
+}
+
+#[export_as("TIME_GET_TICK")]
+#[inline]
+function time_get_tick(param_0) {
+  #83(#"Get tick →", param_0);
+}
+
+#[export_as("INPUT_GET_VIEWPORT")]
+#[inline]
+function input_get_viewport(param_0, param_1) {
+  #84(#"Get viewport size →", param_0, param_1);
+}
+
+#[export_as("INPUT_GET_CURSOR")]
+#[inline]
+function input_get_cursor(param_0, param_1) {
+  #85(#"Get cursor position →", param_0, param_1);
+}
+
+#[export_as("FUNC_RUN")]
+#[inline]
+function func_run(param_0, param_1, param_2) {
+  #87(#"Run function", param_0, param_1, #"→", param_2);
+}
+
+#[export_as("LOOK_TWEEN")]
+#[inline]
+function look_tween(param_0, param_1, param_2, param_3, param_4, param_5) {
+  #88(#"Tween", param_0, #"of", param_1, #"to", param_2, #"-", param_3, param_4, param_5);
+}
+
+#[export_as("TABLE_INSERT")]
+#[inline]
+function table_insert(param_0, param_1, param_2) {
+  #89(#"Insert", param_0, #"at position", param_1, #"of", param_2);
+}
+
+#[export_as("TABLE_DEL")]
+#[inline]
+function table_del(param_0, param_1) {
+  #90(#"Delete entry", param_0, #"of", param_1);
+}
+
+#[export_as("TABLE_REMOVE")]
+#[inline]
+function table_remove(param_0, param_1) {
+  #91(#"Remove entry at position", param_0, #"of", param_1);
+}
+
+#[export_as("IF_EXISTS")]
+#[inline]
+function if_exists(param_0) {
+  #92(#"If", param_0, #"exists");
+}
+
+#[export_as("IF_NOT_EXISTS")]
+#[inline]
+function if_not_exists(param_0) {
+  #93(#"If", param_0, #"doesn't exist");
+}
+
+#[export_as("AVAR_SET")]
+#[inline]
+function avar_set(param_0, param_1, param_2) {
+  #94(#"Set", param_0, #"of", param_1, #"to", param_2);
+}
+
+#[export_as("AVAR_GET")]
+#[inline]
+function avar_get(param_0, param_1, param_2) {
+  #95(#"Get", param_0, #"of", param_1, #"→", param_2);
+}
+
+#[export_as("VAR_DEL")]
+#[inline]
+function var_del(param_0) {
+  #96(#"Delete", param_0);
+}
+
+#[export_as("HIER_GET_PARENT")]
+#[inline]
+function hier_get_parent(param_0, param_1) {
+  #97(#"Get parent of", param_0, #"→", param_1);
+}
+
+#[export_as("HIER_FIND_ANCESTOR")]
+#[inline]
+function hier_find_ancestor(param_0, param_1, param_2) {
+  #98(#"Find ancestor named", param_0, #"in", param_1, #"→", param_2);
+}
+
+#[export_as("HIER_FIND_CHILD")]
+#[inline]
+function hier_find_child(param_0, param_1, param_2) {
+  #99(#"Find child named", param_0, #"in", param_1, #"→", param_2);
+}
+
+#[export_as("HIER_FIND_DESCENDANT")]
+#[inline]
+function hier_find_descendant(param_0, param_1, param_2) {
+  #100(#"Find descendant named", param_0, #"in", param_1, #"→", param_2);
+}
+
+#[export_as("HIER_GET_CHILDREN")]
+#[inline]
+function hier_get_children(param_0, param_1) {
+  #101(#"Get children of", param_0, #"→", param_1);
+}
+
+#[export_as("HIER_GET_DESCENDANTS")]
+#[inline]
+function hier_get_descendants(param_0, param_1) {
+  #102(#"Get descendants of", param_0, #"→", param_1);
+}
+
+#[export_as("IF_IS_ANCESTOR")]
+#[inline]
+function if_is_ancestor(param_0, param_1) {
+  #103(#"If", param_0, #"is ancestor of", param_1);
+}
+
+#[export_as("IF_IS_CHILD")]
+#[inline]
+function if_is_child(param_0, param_1) {
+  #104(#"If", param_0, #"is child of", param_1);
+}
+
+#[export_as("IF_IS_DESCENDANT")]
+#[inline]
+function if_is_descendant(param_0, param_1) {
+  #105(#"If", param_0, #"is descendant of", param_1);
+}
+
+#[export_as("LOOK_SET_IMG")]
+#[inline]
+function look_set_img(param_0, param_1) {
+  #106(#"Set", param_0, #"image to", param_1);
+}
+
+#[export_as("LOOK_SET_AVATAR")]
+#[inline]
+function look_set_avatar(param_0, param_1, param_2) {
+  #107(#"Set", param_0, #"image to avatar of", param_1, param_2);
+}
+
+#[export_as("IF_DARK_THEME")]
+#[inline]
+function if_dark_theme() {
+  #108(#"If dark theme enabled");
+}
+
+#[export_as("STR_CONCAT")]
+#[inline]
+function str_concat(param_0, param_1, param_2) {
+  #109(#"Concatenate", param_0, #"with", param_1, #"→", param_2);
+}
+
+#[export_as("TABLE_JOIN")]
+#[inline]
+function table_join(param_0, param_1, param_2) {
+  #110(#"Join", param_0, #"using", param_1, #"→", param_2);
+}
+
+#[export_as("ELSE")]
+#[inline]
+function else() {
+  #112(#"else");
+}
+
+#[export_as("TABLE_ITER")]
+#[inline]
+function table_iter(param_0) {
+  #113(#"Iterate through", param_0, #"({l!index},{l!value})");
+}
+
+#[export_as("MATH_RUN")]
+#[inline]
+function math_run(param_0, param_1, param_2) {
+  #114(#"Run math function", param_0, param_1, #"→", param_2);
+}
+
+#[export_as("RETURN")]
+#[inline]
+function return(param_0) {
+  #115(#"Return", param_0);
+}
+
+#[export_as("TIME_GET_SERVER_UNIX")]
+#[inline]
+function time_get_server_unix(param_0) {
+  #116(#"Get server unix timestamp →", param_0);
+}
+
+#[export_as("NAV_GET_URL")]
+#[inline]
+function nav_get_url(param_0) {
+  #117(#"Get URL →", param_0);
+}
+
+#[export_as("TIME_GET_TIMEZONE")]
+#[inline]
+function time_get_timezone(param_0) {
+  #118(#"Get timezone →", param_0);
+}
+
+#[export_as("COLOR_HEX_TO_RGB")]
+#[inline]
+function color_hex_to_rgb(param_0, param_1) {
+  #119(#"Convert", param_0, #"to RGB →", param_1);
+}
+
+#[export_as("COLOR_HEX_TO_HSV")]
+#[inline]
+function color_hex_to_hsv(param_0, param_1) {
+  #120(#"Convert", param_0, #"to HSV →", param_1);
+}
+
+#[export_as("COLOR_RGB_TO_HEX")]
+#[inline]
+function color_rgb_to_hex(param_0, param_1) {
+  #121(#"Convert", param_0, #"to hex →", param_1);
+}
+
+#[export_as("COLOR_HSV_TO_HEX")]
+#[inline]
+function color_hsv_to_hex(param_0, param_1) {
+  #122(#"Convert", param_0, #"to hex →", param_1);
+}
+
+#[export_as("COLOR_LERP")]
+#[inline]
+function color_lerp(param_0, param_1, param_2, param_3) {
+  #123(#"Lerp", param_0, #"to", param_1, #"by", param_2, #"→", param_3);
+}
+
+#[export_as("COMMENT")]
+#[inline]
+function comment(param_0) {
+  #124(param_0);
+}
+
+#[export_as("IF_GTE")]
+#[inline]
+function if_gte(param_0, param_1) {
+  #125(#"If", param_0, #"is greater or equal to", param_1);
+}
+
+#[export_as("IF_LTE")]
+#[inline]
+function if_lte(param_0, param_1) {
+  #126(#"If", param_0, #"is lower or equal to", param_1);
+}
+
+#[export_as("LOOK_GET_AT_POS")]
+#[inline]
+function look_get_at_pos(param_0, param_1, param_2) {
+  #127(#"Get objects at position", param_0, param_1, #"→", param_2);
+}
+
+#[export_as("FUNC_RUN_PROTECTED")]
+#[inline]
+function func_run_protected(param_0, param_1, param_2, param_3) {
+  #128(#"Run protected function", param_0, param_1, #"→", param_2, param_3);
+}
+
+#[export_as("LOOK_GET_ASSET_INFO")]
+#[inline]
+function look_get_asset_info(param_0, param_1, param_2) {
+  #129(#"Get", param_0, #"of asset", param_1, #"→", param_2);
+}
+
+#[export_as("NET_BROADCAST_CROSSSITE")]
+#[inline]
+function net_broadcast_crosssite(param_0, param_1) {
+  #130(#"Broadcast", param_0, #"cross-site to", param_1);
+}
+

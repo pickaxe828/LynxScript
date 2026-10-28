@@ -1,0 +1,39 @@
+#[export_as("ADD")]
+#[inline]
+function add(lhs, rhs) {
+  #11(#"Set", temp, #"to", lhs);
+  #12(#"Increase", temp, #"by", rhs);
+  #115(#"Return", temp);
+}
+
+#[export_as("SUB")]
+#[inline]
+function sub(lhs, rhs) {
+  #11(#"Set", temp, #"to", lhs);
+  #13(#"Decrease", temp, #"by", rhs);
+  #115(#"Return", temp);
+}
+
+#[export_as("MUL")]
+#[inline]
+function mul(lhs, rhs) {
+  #11(#"Set", temp, #"to", lhs);
+  #14(#"Multiply", temp, #"by", rhs);
+  #115(#"Return", temp);
+}
+
+#[export_as("DIV")]
+#[inline]
+function div(lhs, rhs) {
+  #11(#"Set", temp, #"to", lhs);
+  #15(#"Divide", temp, #"by", rhs);
+  #115(#"Return", temp);
+}
+
+#[export_as("POW")]
+#[inline]
+function pow(lhs, rhs) {
+  #11(#"Set", temp, #"to", lhs);
+  #40(#"Raise", temp, #"to the power of", rhs);
+  #115(#"Return", temp);
+}
