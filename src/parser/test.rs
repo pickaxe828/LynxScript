@@ -7,6 +7,8 @@ mod parser_tests {
   #[test]
   fn test_simple_function_parsing() {
     let input = r#"
+    import { add } from "./src/lib/math.lxs";
+
     #[export_as("c")]
     function add(a, b) {
       #0(#"", "Hello, World!");
