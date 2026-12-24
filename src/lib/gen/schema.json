@@ -759,7 +759,7 @@
       ]
     },
     "FUNC_RUN_BG": {
-      "id": "63",
+      "id": "133",
       "text": [
         "Run function in background",
         {
@@ -1010,7 +1010,7 @@
       ]
     },
     "FUNC_RUN": {
-      "id": "87",
+      "id": "132",
       "text": [
         "Run function",
         {
@@ -1609,9 +1609,9 @@
       ]
     },
     "FUNC_RUN_PROTECTED": {
-      "id": "128",
+      "id": "134",
       "text": [
-        "Run protected function",
+        "Run function protected",
         {
           "t": "string",
           "l": "function"

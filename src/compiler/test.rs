@@ -89,7 +89,7 @@ mod compiler_tests {
     for (index, globalid) in ["o\u{7}", "\u{e}W", "nE"].iter().enumerate() {
       assert_eq!(
         actions[index]["text"],
-        serde_json::json!(["Make", { "value": globalid, "t": "object", "l": "" }, "invisible"])
+        serde_json::json!(["Make", { "value": globalid, "t": "object" }, "invisible"])
       );
     }
   }
@@ -101,7 +101,7 @@ mod compiler_tests {
     function log(title) { #0(#"Log", title); }"#);
 
     let argument = &output[0]["content"][0]["actions"][0]["text"][1];
-    assert_eq!(argument["t"], "string");
+    assert_eq!(argument["t"], "any");
     assert_eq!(argument["value"], "{l!title__s1}");
   }
 
@@ -146,5 +146,101 @@ mod compiler_tests {
     }
     assert!(compiler_with_fixtures("function f(a, a) { }").compile().is_err());
     assert!(compiler_with_fixtures("function f(\"a\") { }").compile().is_err());
+  }
+
+  #[test]
+  fn test_named_call_passes_name_and_arguments() {
+    let output = compile_with_fixtures(r#"
+    #[export_as("LOG")]
+    function log(a, b) { }
+    function main(a) { LOG(a, "hi"); LOG(); }"#);
+
+    let actions = &output[0]["content"][1]["actions"];
+    let call_with = |arguments: serde_json::Value| serde_json::json!([
+      "Run function",
+      { "value": "LOG", "t": "string", "l": "function" },
+      { "value": arguments, "t": "tuple" },
+      "→",
+      { "t": "string", "l": "variable?" }
+    ]);
+    assert_eq!(actions[0]["id"], "132");
+    assert_eq!(actions[0]["text"], call_with(serde_json::json!([
+      { "value": "{l!a}", "t": "string", "l": "any" },
+      { "value": "hi", "t": "string", "l": "any" }
+    ])));
+    assert_eq!(actions[1]["text"], call_with(serde_json::json!([])));
+  }
+
+  #[test]
+  fn test_invalid_named_calls_are_errors() {
+    for (call, expected) in [
+      ("f(title);", "Passing UI objects to functions is not supported yet"),
+      ("a + title;", "Passing UI objects to functions is not supported yet"),
+      ("f(#\"text\");", "can only be used in block calls"),
+      ("a();", "`a` is not a function"),
+      ("title();", "`title` is not a function"),
+    ] {
+      let input = format!("import {{ title }} site from \"./site.json\"; function f(a) {{ {call} }}");
+      let error = format!("{:#}", compiler_with_fixtures(&input).compile().unwrap_err());
+      assert!(error.contains(expected), "{call}: {error}");
+    }
+  }
+
+  #[test]
+  fn test_math_and_primitive_libraries_compile() {
+    for library in ["math", "primitive"] {
+      let input = format!("import {{ }} from \"../../lib/{library}.lxs\";");
+      compile_with_fixtures(&input);
+    }
+  }
+
+  #[test]
+  fn test_functions_have_the_fields_catweb_needs() {
+    let output = compile_with_fixtures(r#"
+    function f(a) { #0(#"Log", a); }
+    function main() { f("hi"); }"#);
+
+    let cards = output[0]["content"].as_array().unwrap();
+    assert_eq!(cards[0]["text"], serde_json::json!([
+      "Define function",
+      { "value": "f", "t": "string", "l": "function" }
+    ]));
+    assert_ne!(cards[0]["x"], cards[1]["x"]);
+    for key in ["x", "y", "width"] {
+      assert!(cards[0][key].is_string(), "{key}");
+    }
+
+    let mut ids = vec![&output[0]["globalid"]];
+    for card in cards {
+      ids.push(&card["globalid"]);
+      ids.extend(card["actions"].as_array().unwrap().iter().map(|action| &action["globalid"]));
+    }
+    let unique: std::collections::HashSet<_> = ids.iter().map(|id| id.as_str().unwrap()).collect();
+    assert_eq!(unique.len(), 5);
+    assert!(!unique.contains(""));
+  }
+
+  #[test]
+  fn test_raw_block_slots_follow_the_schema() {
+    let output = compile_with_fixtures(r#"
+    function f(a) {
+      #0(#"Log", a);
+      #4(#"Redirect to", a);
+      #8(#"Make", a, #"invisible");
+      #12(#"Increase", "l!n", #"by", 1);
+      #132(#"Run function", "f", a, #"→", "l!n");
+      #99999(#"Unknown", a);
+    }"#);
+
+    let actions = &output[0]["content"][0]["actions"];
+    assert_eq!(actions[0]["text"][1], serde_json::json!({ "value": "{l!a}", "t": "any" }));
+    assert_eq!(actions[1]["text"][1], serde_json::json!({ "value": "{l!a}", "t": "string", "href": "true" }));
+    assert_eq!(actions[2]["text"][1], serde_json::json!({ "value": "{l!a}", "t": "object" }));
+    assert_eq!(actions[3]["text"][1], serde_json::json!({ "value": "l!n", "t": "string", "l": "variable" }));
+    assert_eq!(actions[3]["text"][3], serde_json::json!({ "value": "1", "t": "number" }));
+    assert_eq!(actions[4]["text"][2], serde_json::json!({
+      "value": [{ "value": "{l!a}", "t": "string", "l": "any" }], "t": "tuple"
+    }));
+    assert_eq!(actions[5]["text"][1], serde_json::json!({ "value": "{l!a}", "t": "string" }));
   }
 }

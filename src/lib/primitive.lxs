@@ -349,7 +349,7 @@ function cookie_del(param_0) {
 #[export_as("FUNC_RUN_BG")]
 #[inline]
 function func_run_bg(param_0, param_1) {
-  #63(#"Run function in background", param_0, param_1);
+  #133(#"Run function in background", param_0, param_1);
 }
 
 #[export_as("TABLE_SET_OBJ")]
@@ -475,7 +475,7 @@ function input_get_cursor(param_0, param_1) {
 #[export_as("FUNC_RUN")]
 #[inline]
 function func_run(param_0, param_1, param_2) {
-  #87(#"Run function", param_0, param_1, #"→", param_2);
+  #132(#"Run function", param_0, param_1, #"→", param_2);
 }
 
 #[export_as("LOOK_TWEEN")]
@@ -715,7 +715,7 @@ function look_get_at_pos(param_0, param_1, param_2) {
 #[export_as("FUNC_RUN_PROTECTED")]
 #[inline]
 function func_run_protected(param_0, param_1, param_2, param_3) {
-  #128(#"Run protected function", param_0, param_1, #"→", param_2, param_3);
+  #134(#"Run function protected", param_0, param_1, #"→", param_2, param_3);
 }
 
 #[export_as("LOOK_GET_ASSET_INFO")]

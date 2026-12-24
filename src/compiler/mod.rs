@@ -413,6 +413,12 @@ impl Compiler {
 
         let lhs_as_arg = lhs_compiled.content.ok_or_else(Self::no_value_error)?;
         let rhs_as_arg = rhs_compiled.content.ok_or_else(Self::no_value_error)?;
+        let arguments = vec![
+          // FIXME: Wrong implementation: Calculation of expressions should be standalone dependencies as well
+          lhs_as_arg,
+          rhs_as_arg,
+        ];
+        Self::check_function_arguments(&arguments)?;
         // Generate the call
         let call = codegen::Call::FunctionCall {
           dependencies: vec![
@@ -420,11 +426,7 @@ impl Compiler {
             rhs_compiled.dependencies,
           ].into_iter().flatten().collect(),
           function_name: codegen::Variable { name: Compiler::map_bin_op(op)? },
-          arguments: vec![
-            // FIXME: Wrong implementation: Calculation of expressions should be standalone dependencies as well
-            lhs_as_arg,
-            rhs_as_arg,
-          ],
+          arguments,
           return_var: None, // FIXME: Match return variable
         };
 
@@ -465,6 +467,10 @@ impl Compiler {
           .symbol_table
           .resolve(self.current_scope(), iden)
           .ok_or_else(|| anyhow::anyhow!("Undefined function `{}`", iden))?;
+        if symbol.symbol_type != SymbolType::Function {
+          anyhow::bail!("`{}` is not a function", iden);
+        }
+        Self::check_function_arguments(&arguments)?;
         Ok(codegen::Expression {
           dependencies: vec![
             codegen::Call::FunctionCall {
@@ -525,6 +531,19 @@ impl Compiler {
 
   fn current_scope(&self) -> symbol_table::ScopeId {
     *self.scope_stack.last().expect("Scope stack should not be empty")
+  }
+
+  /// Reject arguments that can only be passed to raw block calls.
+  fn check_function_arguments(arguments: &[codegen::Argument]) -> Result<(), anyhow::Error> {
+    for argument in arguments {
+      match argument {
+        // FIXME: Find out how CatWeb encodes UI objects inside argument tuples
+        codegen::Argument::Object { .. } => anyhow::bail!("Passing UI objects to functions is not supported yet, use them in a block call like `#8(...)` instead"),
+        codegen::Argument::RawString(text) => anyhow::bail!("Raw string `#\"{}\"` can only be used in block calls, use \"{}\" instead", text, text),
+        codegen::Argument::Literal(_) | codegen::Argument::Identifier(_) => {},
+      }
+    }
+    Ok(())
   }
 
   // FIXME: Remove once calls and binary operations have return values
