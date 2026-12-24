@@ -152,20 +152,17 @@ impl Parser {
           .map(|pair| self.parse_import_statement(pair))
           .collect::<Result<Vec<ImportStatement>, anyhow::Error>>()?,
         main_block: program_body.into_iter()
-          .filter_map(|pair| self.parse_item(pair).ok().flatten())
-          .collect::<Vec<Item>>(),
+          .map(|pair| self.parse_item(pair))
+          .collect::<Result<Vec<Item>, anyhow::Error>>()?,
       }
     )
   }
 
   /// Parses an item, which can be either an attribute or a function declaration.
-  /// 
-  /// - If it's an attribute, we push it to the state and return None
-  /// - If it's a function declaration, we return the parsed item
-  fn parse_item(self: &mut Parser, input: Pair<Rule>) -> Result<Option<Item>, anyhow::Error> {
+  fn parse_item(self: &mut Parser, input: Pair<Rule>) -> Result<Item, anyhow::Error> {
     match input.as_rule() {
-      Rule::FunctionDeclaration => Ok(Some(Item::FunctionDeclaration(self.parse_function_declaration(input)?))),
-      Rule::Attribute => Ok(Some(Item::Attribute(self.parse_attribute(input)?))),
+      Rule::FunctionDeclaration => Ok(Item::FunctionDeclaration(self.parse_function_declaration(input)?)),
+      Rule::Attribute => Ok(Item::Attribute(self.parse_attribute(input)?)),
       rule => unreachable!("Expected item, found {:?}", rule),
     }
   }
@@ -173,6 +170,7 @@ impl Parser {
   fn parse_attribute(self: &Parser, input: Pair<Rule>) -> Result<Attribute, anyhow::Error> {
     match input.as_rule() {
       Rule::Attribute => {
+        let (line, column) = input.line_col();
         let mut input_iter = input.into_inner();
         let attribute_name = input_iter.find_first_tagged("attr_name").expect("There should be attribute name in attribute").as_str().to_string();
         let attribute_content = if let Some(content_pair) = input_iter.find_first_tagged("attr_content") {
@@ -183,7 +181,7 @@ impl Parser {
         match attribute_name.as_str() {
           "inline" => Ok(Attribute::Inline),
           "export_as" => Ok(Attribute::ExportAs(attribute_content.unwrap_or_else(|| attribute_name))),
-          attr_str => Err(anyhow::anyhow!("Unknown attribute: {}", attr_str)),
+          attr_str => Err(anyhow::anyhow!("Unknown attribute `{}` at {}:{}", attr_str, line, column)),
         }
       },
       rule => unreachable!("Expected attribute, found {:?}", rule),

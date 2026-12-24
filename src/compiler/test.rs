@@ -15,7 +15,7 @@ mod compiler_tests {
     let syntax_tree = Parser.parse_program_from_str(input).unwrap();
 
     let mut compiler = Compiler::new(syntax_tree);
-    let structure_res = compiler.compile();
+    let structure_res = compiler.compile().unwrap();
 
     assert_debug_snapshot!(structure_res);
   }
@@ -62,7 +62,7 @@ mod compiler_tests {
   /// Compile source next to the fixtures directory, returning the generated JSON.
   fn compile_with_fixtures(input: &str) -> serde_json::Value {
     let mut compiler = compiler_with_fixtures(input);
-    let output = crate::codegen::CWBlockScriptGenerator::new().generate(compiler.compile());
+    let output = crate::codegen::CWBlockScriptGenerator::new().generate(compiler.compile().unwrap());
     serde_json::from_str(&output).unwrap()
   }
 
@@ -126,5 +126,25 @@ mod compiler_tests {
 
     let no_file = import_error(r#"import { title } site from "./nope.json";"#);
     assert!(no_file.contains("Failed to read site"), "{no_file}");
+  }
+
+  #[test]
+  fn test_undefined_names_are_reported() {
+    let error = |input| format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
+    assert_eq!(
+      error(r#"function f() { #0(#"Log", oops); }"#),
+      "In function `f`: Undefined identifier `oops`"
+    );
+    assert_eq!(error("function f() { oops(); }"), "In function `f`: Undefined function `oops`");
+  }
+
+  #[test]
+  fn test_unsupported_syntax_is_an_error_not_a_panic() {
+    for body in ["let x = a;", "f(-a);", "f(!a);", "f(f(a));", "f(a + a);", "f(#0);", "f(a)(a);", "a, a;"] {
+      let input = format!("function f(a) {{ {body} }}");
+      assert!(compiler_with_fixtures(&input).compile().is_err(), "{body}");
+    }
+    assert!(compiler_with_fixtures("function f(a, a) { }").compile().is_err());
+    assert!(compiler_with_fixtures("function f(\"a\") { }").compile().is_err());
   }
 }

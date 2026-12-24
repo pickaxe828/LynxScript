@@ -89,33 +89,31 @@ impl Compiler {
   }
 
   // TODO: See if the implementation is correct
-  pub fn compile(self: &mut Compiler) -> codegen::Program {
-    self.resolve_imports()
-      .expect("Import resolution should succeed");
+  pub fn compile(self: &mut Compiler) -> Result<codegen::Program, anyhow::Error> {
+    self.resolve_imports()?;
 
     // Temporarily take the main_block out of self to avoid borrow conflict
     // This leaves an empty Vec inside self.syntax_tree.main_block temporarily
     let main_block = std::mem::take(&mut self.syntax_tree.main_block);
 
-    self.register_function_symbols(&main_block)
-      .expect("Function symbol registration should succeed");
+    self.register_function_symbols(&main_block)?;
 
     // Compilation logic goes here
-    let compiled_items: Vec<codegen::Item> = main_block.iter().filter_map(|item| {
-      self.compile_item(item)
+    let compiled_items: Result<Vec<codegen::Item>, anyhow::Error> = main_block.iter().filter_map(|item| {
+      self.compile_item(item).transpose()
     }).collect();
 
     // Restore the main block
     self.syntax_tree.main_block = main_block;
 
-    codegen::Program::new(compiled_items)
+    Ok(codegen::Program::new(compiled_items?))
   }
 
-  fn compile_item(self: &mut Compiler, item: &parser::Item) -> Option<codegen::Item> {
+  fn compile_item(self: &mut Compiler, item: &parser::Item) -> Result<Option<codegen::Item>, anyhow::Error> {
     match item {
       parser::Item::Attribute(attr) => {
-        self.state.add_attribute(attr).unwrap();
-        None
+        self.state.add_attribute(attr)?;
+        Ok(None)
       },
       parser::Item::FunctionDeclaration(func) => {
         // Compile function declaration
@@ -153,16 +151,19 @@ impl Compiler {
               let symbol = self
                 .symbol_table
                 .add_symbol(self.current_scope(), iden, SymbolType::Variable)
-                .expect("Parameter symbols should be valid");
+                .with_context(|| format!("In function `{}`", func.name))?;
               parameters.push(codegen::Variable { name: symbol.unique_name });
             }
-            _ => unimplemented!("Unsupported parameter type in function declaration: {:?}", param),
+            _ => anyhow::bail!("Parameters of function `{}` must be names, found {:?}", func.name, param),
           }
         }
 
         let mut body = Vec::with_capacity(func.body.len());
         for stmt in &func.body {
-          body.push(self.compile_statement(stmt));
+          body.push(
+            self.compile_statement(stmt)
+              .with_context(|| format!("In function `{}`", func.name))?
+          );
         }
 
         let function_scope = self.scope_stack.pop().expect("Function scope should be on stack");
@@ -170,24 +171,25 @@ impl Compiler {
           .exit_scope(function_scope)
           .expect("Exiting function scope should succeed");
 
-        Some(codegen::Item::FunctionDeclaration {
+        Ok(Some(codegen::Item::FunctionDeclaration {
           name: function_unique_name,
           body,
           parameters,
-        })
+        }))
       }
     }
   }
 
-  fn compile_statement(self: &mut Compiler, stmt: &parser::Statement) -> codegen::Statement {
+  fn compile_statement(self: &mut Compiler, stmt: &parser::Statement) -> Result<codegen::Statement, anyhow::Error> {
     match stmt {
       parser::Statement::Expression { expr } => {
-        codegen::Statement {
-          dependencies: self.compile_expression(expr).dependencies,
+        Ok(codegen::Statement {
+          dependencies: self.compile_expression(expr)?.dependencies,
           content: Vec::new(),
-        }
+        })
       },
-      parser::Statement::Assignment { lhs, rhs } => todo!("Assignment statement compilation to be implemented: {:?} = {:?}", lhs, rhs),
+      // TODO: Implement assignment statement compilation
+      parser::Statement::Assignment { .. } => anyhow::bail!("Assignments are not supported yet"),
     }
   }
 
@@ -240,9 +242,11 @@ impl Compiler {
       return Ok(Vec::new());
     }
 
-    let input = std::fs::read_to_string(path)?;
+    let input = std::fs::read_to_string(path)
+      .with_context(|| format!("Failed to read module {}", path.display()))?;
     let mut parser = parser::Parser::new();
-    let program = parser.parse_program_from_str(&input)?;
+    let program = parser.parse_program_from_str(&input)
+      .with_context(|| format!("Failed to parse module {}", path.display()))?;
 
     let module_base_dir = path
       .parent()
@@ -355,7 +359,7 @@ impl Compiler {
     Ok(())
   }
 
-  fn compile_expression(self: &mut Compiler, expr: &parser::Expression) -> codegen::Expression {
+  fn compile_expression(self: &mut Compiler, expr: &parser::Expression) -> Result<codegen::Expression, anyhow::Error> {
     // Compile the expression based on it's type
     match expr {
       parser::Expression::Literal (literal) => {
@@ -373,28 +377,28 @@ impl Compiler {
           ),
           parser::Literal::RawString(inner_string) => codegen::Argument::RawString(inner_string.to_owned()),
         };
-        codegen::Expression {
+        Ok(codegen::Expression {
           dependencies: Vec::new(),
           content: Some(content),
-        }
+        })
       },
       parser::Expression::Identifier (name) => {
         // TODO: Lookup identifier in symbol table
         let symbol = self
           .symbol_table
           .resolve(self.current_scope(), name)
-          .expect("Undefined identifier");
+          .ok_or_else(|| anyhow::anyhow!("Undefined identifier `{}`", name))?;
         let content = match &symbol.symbol_type {
           SymbolType::UIObject { globalid } => codegen::Argument::Object { globalid: globalid.clone() },
           _ => codegen::Argument::Identifier(codegen::Variable { name: symbol.unique_name.clone() }),
         };
-        codegen::Expression { 
+        Ok(codegen::Expression { 
           dependencies: Vec::new(),
           content: Some(content),
-        }
+        })
       },
       parser::Expression::CWScriptBlockID (block_id) => {
-        unimplemented!("CWScriptBlockID cannot be read as expressions or values.");
+        anyhow::bail!("Block ID `#{}` can only be called, not used as a value", block_id)
         // codegen::Expression {
         //   dependencies: Vec::new(),
         //   content: Some(codegen::CWScriptBlockID{ id: block_id.clone() }),
@@ -404,18 +408,18 @@ impl Compiler {
       parser::Expression::BinOperation { lhs, op, rhs } => {
         // FIXME: Wrong implementation: Binary operations are not compiled with primitive calls
         // TODO: Operator overloading?
-        let lhs_compiled = self.compile_expression(lhs);
-        let rhs_compiled = self.compile_expression(rhs);
+        let lhs_compiled = self.compile_expression(lhs)?;
+        let rhs_compiled = self.compile_expression(rhs)?;
 
-        let lhs_as_arg = lhs_compiled.content.expect("Binary operation expected LHS argument"); 
-        let rhs_as_arg = rhs_compiled.content.expect("Binary operation expected RHS argument");
+        let lhs_as_arg = lhs_compiled.content.ok_or_else(Self::no_value_error)?;
+        let rhs_as_arg = rhs_compiled.content.ok_or_else(Self::no_value_error)?;
         // Generate the call
         let call = codegen::Call::FunctionCall {
           dependencies: vec![
             lhs_compiled.dependencies,
             rhs_compiled.dependencies,
           ].into_iter().flatten().collect(),
-          function_name: codegen::Variable { name: Compiler::map_bin_op(op) },
+          function_name: codegen::Variable { name: Compiler::map_bin_op(op)? },
           arguments: vec![
             // FIXME: Wrong implementation: Calculation of expressions should be standalone dependencies as well
             lhs_as_arg,
@@ -425,29 +429,32 @@ impl Compiler {
         };
 
         // Wrap it in an expression
-        codegen::Expression {
+        Ok(codegen::Expression {
           dependencies: vec![call],
           // FIXME: Binary operations compilation unimplemented, calculated contents are not passed as variable
           content: None, // FIXME: Match return variable
-        }
+        })
       },
       
-      parser::Expression::UnaryOperation { op, expr } => todo!()
+      // TODO: Implement unary operation compilation
+      parser::Expression::UnaryOperation { .. } => anyhow::bail!("Unary operators are not supported yet"),
     }
   }
 
-  pub fn compile_call(&mut self, function: &parser::Expression, arguments: &Vec<parser::Expression>) -> codegen::Expression {
+  pub fn compile_call(&mut self, function: &parser::Expression, arguments: &Vec<parser::Expression>) -> Result<codegen::Expression, anyhow::Error> {
     // Compile arguments of the call first
     let (dependencies, arguments): (Vec<Vec<codegen::Call>>, Vec<codegen::Argument>) = arguments.iter()
       .map(|arg| {
-        let dep_expr = self.compile_expression(arg);
-        let dep_var = dep_expr.content.expect("Expected argument value");
-        (
+        let dep_expr = self.compile_expression(arg)?;
+        let dep_var = dep_expr.content.ok_or_else(Self::no_value_error)?;
+        Ok((
           dep_expr.dependencies, 
           dep_var
-        )
-      }
-    ).unzip();
+        ))
+      })
+      .collect::<Result<Vec<_>, anyhow::Error>>()?
+      .into_iter()
+      .unzip();
     
     // Match cases based on type of the function call
     match &*function {
@@ -457,8 +464,8 @@ impl Compiler {
         let symbol = self
           .symbol_table
           .resolve(self.current_scope(), iden)
-          .expect("Undefined function identifier");
-        codegen::Expression {
+          .ok_or_else(|| anyhow::anyhow!("Undefined function `{}`", iden))?;
+        Ok(codegen::Expression {
           dependencies: vec![
             codegen::Call::FunctionCall {
               dependencies: dependencies.into_iter().flatten().collect(),
@@ -470,12 +477,12 @@ impl Compiler {
           ],
           // FIXME: Return values from function calls is not implemented yet
           content: None
-        }
+        })
       },
 
       // Function call by block id (raw calls)
       parser::Expression::CWScriptBlockID(action_id) => {
-        codegen::Expression {
+        Ok(codegen::Expression {
           dependencies: vec![
             codegen::Call::CWScriptBlockCall {
               dependencies: dependencies.into_iter().flatten().collect(),
@@ -486,10 +493,10 @@ impl Compiler {
           ], 
           // FIXME: Return values from raw calls not implemented yet
           content: None
-        }
+        })
       },
-      parser::Expression::Call { .. } => unimplemented!("Function as return value and chained calls are not supported yet."),
-      others => unimplemented!("Unsupported call target in call: {:?}", others),
+      parser::Expression::Call { .. } => anyhow::bail!("Calling the result of a call is not supported yet"),
+      others => anyhow::bail!("Only functions and block IDs can be called, found {:?}", others),
     }
   }
 
@@ -520,9 +527,14 @@ impl Compiler {
     *self.scope_stack.last().expect("Scope stack should not be empty")
   }
 
+  // FIXME: Remove once calls and binary operations have return values
+  fn no_value_error() -> anyhow::Error {
+    anyhow::anyhow!("Using the result of a call or binary operation as a value is not supported yet")
+  }
+
   /// Returns call signature string for given binary operator
-  pub fn map_bin_op(op: &BinOperator) -> String {
-    match op {
+  pub fn map_bin_op(op: &BinOperator) -> Result<String, anyhow::Error> {
+    Ok(match op {
       &BinOperator::Addition => "ADD".to_string(),
       &BinOperator::Subtraction => "SUB".to_string(),
       &BinOperator::Multiplication => "MUL".to_string(),
@@ -530,8 +542,8 @@ impl Compiler {
       &BinOperator::Power => "POW".to_string(),
       // &BinOperator::Dot => panic!("Dot cannot be mapped to call signature"),
       // &BinOperator::Comma => panic!("Comma cannot be mapped to call signature"),
-      op_rest => panic!("Binary operator {:?} cannot be mapped to call signature", op_rest),
-    }
+      op_rest => anyhow::bail!("Operator {:?} is not supported here", op_rest),
+    })
   }
   
   /// Moves all the function declarations to the top of the main block
