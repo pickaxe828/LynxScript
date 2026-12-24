@@ -1,39 +1,41 @@
+// `temp` is written as a string because assignments aren't supported yet:
+// "l!temp" is the variable's name, and "{l!temp}" is its value.
 #[export_as("ADD")]
 #[inline]
 function add(lhs, rhs) {
-  #11(#"Set", temp, #"to", lhs);
-  #12(#"Increase", temp, #"by", rhs);
-  #115(#"Return", temp);
+  #11(#"Set", "l!temp", #"to", lhs);
+  #12(#"Increase", "l!temp", #"by", rhs);
+  #115(#"Return", "{l!temp}");
 }
 
 #[export_as("SUB")]
 #[inline]
 function sub(lhs, rhs) {
-  #11(#"Set", temp, #"to", lhs);
-  #13(#"Decrease", temp, #"by", rhs);
-  #115(#"Return", temp);
+  #11(#"Set", "l!temp", #"to", lhs);
+  #13(#"Decrease", "l!temp", #"by", rhs);
+  #115(#"Return", "{l!temp}");
 }
 
 #[export_as("MUL")]
 #[inline]
 function mul(lhs, rhs) {
-  #11(#"Set", temp, #"to", lhs);
-  #14(#"Multiply", temp, #"by", rhs);
-  #115(#"Return", temp);
+  #11(#"Set", "l!temp", #"to", lhs);
+  #14(#"Multiply", "l!temp", #"by", rhs);
+  #115(#"Return", "{l!temp}");
 }
 
 #[export_as("DIV")]
 #[inline]
 function div(lhs, rhs) {
-  #11(#"Set", temp, #"to", lhs);
-  #15(#"Divide", temp, #"by", rhs);
-  #115(#"Return", temp);
+  #11(#"Set", "l!temp", #"to", lhs);
+  #15(#"Divide", "l!temp", #"by", rhs);
+  #115(#"Return", "{l!temp}");
 }
 
 #[export_as("POW")]
 #[inline]
 function pow(lhs, rhs) {
-  #11(#"Set", temp, #"to", lhs);
-  #40(#"Raise", temp, #"to the power of", rhs);
-  #115(#"Return", temp);
+  #11(#"Set", "l!temp", #"to", lhs);
+  #40(#"Raise", "l!temp", #"to the power of", rhs);
+  #115(#"Return", "{l!temp}");
 }
