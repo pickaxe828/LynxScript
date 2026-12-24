@@ -609,7 +609,7 @@
         "→",
         {
           "t": "string",
-          "l": "variable"
+          "l": "variable?"
         }
       ]
     },
@@ -1130,8 +1130,8 @@
         "doesn't exist"
       ]
     },
-    "AVAR_SET": {
-      "id": "94",
+    "AUDIO_SET_PROP": {
+      "id": "145",
       "text": [
         "Set",
         {
@@ -1149,8 +1149,8 @@
         }
       ]
     },
-    "AVAR_GET": {
-      "id": "95",
+    "AUDIO_GET_PROP": {
+      "id": "146",
       "text": [
         "Get",
         {
@@ -1413,7 +1413,7 @@
         "Run math function",
         {
           "t": "string",
-          "l": "function"
+          "l": "function\u200b"
         },
         {
           "t": "tuple"
@@ -1665,6 +1665,107 @@
           "l": "page"
         }
       ]
+    },
+    "TABLE_SET_FUNC": {
+      "id": "131",
+      "text": [
+        "Set entry",
+        {
+          "t": "string",
+          "l": "entry"
+        },
+        "of",
+        {
+          "t": "string",
+          "l": "table"
+        },
+        "to",
+        {
+          "t": "string",
+          "l": "function\u200d"
+        }
+      ]
+    },
+    "INPUT_SET_MOUSE_ICON": {
+      "id": "135",
+      "text": [
+        "Set mouse icon to",
+        {
+          "t": "id",
+          "l": "id?",
+          "assetbrowser": "image"
+        }
+      ]
+    },
+    "INPUT_HIDE_CURSOR": {
+      "id": "136",
+      "text": [
+        "Hide mouse cursor"
+      ]
+    },
+    "INPUT_SHOW_CURSOR": {
+      "id": "137",
+      "text": [
+        "Show mouse cursor"
+      ]
+    },
+    "LOOK_SET_ATTR": {
+      "id": "138",
+      "text": [
+        "Set",
+        {
+          "t": "string",
+          "l": "attribute"
+        },
+        "of",
+        {
+          "t": "object"
+        },
+        "to",
+        {
+          "t": "any",
+          "l": "any?"
+        }
+      ]
+    },
+    "LOOK_GET_ATTR": {
+      "id": "139",
+      "text": [
+        "Get",
+        {
+          "t": "string",
+          "l": "attribute"
+        },
+        "of",
+        {
+          "t": "object"
+        },
+        "→",
+        {
+          "t": "string",
+          "l": "variable"
+        }
+      ]
+    },
+    "LOOK_GET_ATTRS": {
+      "id": "140",
+      "text": [
+        "Get all attributes of",
+        {
+          "t": "object"
+        },
+        "→",
+        {
+          "t": "string",
+          "l": "table"
+        }
+      ]
+    },
+    "IF_SET_IMG_TOO_FAST": {
+      "id": "141",
+      "text": [
+        "If \"Set image\" is being called too quickly"
+      ]
     }
   },
   "events": {
@@ -1783,13 +1884,13 @@
         "object"
       ]
     },
-    "DONATION": {
+    "ITEM_BOUGHT": {
       "id": "7",
       "text": [
         "When",
         {
           "t": "object",
-          "l": "donation"
+          "l": "avataritem"
         },
         "bought..."
       ],
@@ -1837,6 +1938,26 @@
       "params": [
         "function_name",
         "args"
+      ]
+    },
+    "DONATION_COMPLETED": {
+      "id": "15",
+      "text": [
+        "When donation completed..."
+      ],
+      "params": [
+        "identifier",
+        "robuxAmount",
+        "purchasedNow"
+      ]
+    },
+    "ANY_KEY_PRESSED": {
+      "id": "16",
+      "text": [
+        "When any key pressed..."
+      ],
+      "params": [
+        "key"
       ]
     }
   }

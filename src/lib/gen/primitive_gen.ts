@@ -26,7 +26,8 @@ for (const key in actions) {
   // console.log(key, action.text);
   const param_str = `${action.text.map((text_item: string | {t: string})=>{
     if (typeof text_item === "string") {
-      return `#"${text_item}"`;
+      // Raw strings can't contain double quotes
+      return `#"${text_item.replaceAll('"', "'")}"`;
     } else {
       return incr_and_get();
     }

@@ -514,16 +514,16 @@ function if_not_exists(param_0) {
   #93(#"If", param_0, #"doesn't exist");
 }
 
-#[export_as("AVAR_SET")]
+#[export_as("AUDIO_SET_PROP")]
 #[inline]
-function avar_set(param_0, param_1, param_2) {
-  #94(#"Set", param_0, #"of", param_1, #"to", param_2);
+function audio_set_prop(param_0, param_1, param_2) {
+  #145(#"Set", param_0, #"of", param_1, #"to", param_2);
 }
 
-#[export_as("AVAR_GET")]
+#[export_as("AUDIO_GET_PROP")]
 #[inline]
-function avar_get(param_0, param_1, param_2) {
-  #95(#"Get", param_0, #"of", param_1, #"→", param_2);
+function audio_get_prop(param_0, param_1, param_2) {
+  #146(#"Get", param_0, #"of", param_1, #"→", param_2);
 }
 
 #[export_as("VAR_DEL")]
@@ -728,5 +728,53 @@ function look_get_asset_info(param_0, param_1, param_2) {
 #[inline]
 function net_broadcast_crosssite(param_0, param_1) {
   #130(#"Broadcast", param_0, #"cross-site to", param_1);
+}
+
+#[export_as("TABLE_SET_FUNC")]
+#[inline]
+function table_set_func(param_0, param_1, param_2) {
+  #131(#"Set entry", param_0, #"of", param_1, #"to", param_2);
+}
+
+#[export_as("INPUT_SET_MOUSE_ICON")]
+#[inline]
+function input_set_mouse_icon(param_0) {
+  #135(#"Set mouse icon to", param_0);
+}
+
+#[export_as("INPUT_HIDE_CURSOR")]
+#[inline]
+function input_hide_cursor() {
+  #136(#"Hide mouse cursor");
+}
+
+#[export_as("INPUT_SHOW_CURSOR")]
+#[inline]
+function input_show_cursor() {
+  #137(#"Show mouse cursor");
+}
+
+#[export_as("LOOK_SET_ATTR")]
+#[inline]
+function look_set_attr(param_0, param_1, param_2) {
+  #138(#"Set", param_0, #"of", param_1, #"to", param_2);
+}
+
+#[export_as("LOOK_GET_ATTR")]
+#[inline]
+function look_get_attr(param_0, param_1, param_2) {
+  #139(#"Get", param_0, #"of", param_1, #"→", param_2);
+}
+
+#[export_as("LOOK_GET_ATTRS")]
+#[inline]
+function look_get_attrs(param_0, param_1) {
+  #140(#"Get all attributes of", param_0, #"→", param_1);
+}
+
+#[export_as("IF_SET_IMG_TOO_FAST")]
+#[inline]
+function if_set_img_too_fast() {
+  #141(#"If 'Set image' is being called too quickly");
 }
 
