@@ -6,10 +6,11 @@ use crate::codegen;
 use crate::parser;
 use crate::parser::BinOperator;
 
-use anyhow;
+use anyhow::{self, Context};
 
 use self::symbol_table::{SymbolTable, SymbolType};
 
+pub mod site;
 pub mod symbol_table;
 
 mod test;
@@ -325,7 +326,33 @@ impl Compiler {
   }
 
   fn import_site_objects(&mut self, path: &Path, identifiers: &[String]) -> Result<(), anyhow::Error> {
-    todo!()
+    if identifiers.is_empty() {
+      return Err(anyhow::anyhow!("Site import from {} must name at least one UI object", path.display()));
+    }
+
+    let input = std::fs::read_to_string(path)
+      .with_context(|| format!("Failed to read site {}", path.display()))?;
+    let site = site::Site::from_json(&input)
+      .with_context(|| format!("Failed to load site {}", path.display()))?;
+
+    let root_scope = self.symbol_table.root_scope();
+    for name in identifiers {
+      let globalid = site
+        .find_globalid(name)
+        .with_context(|| format!("Failed to import from site {}", path.display()))?;
+      let symbol_type = SymbolType::UIObject { globalid: globalid.to_string() };
+
+      // Several modules may import the same UI object
+      let already_imported = self
+        .symbol_table
+        .find_in_scope(root_scope, name)
+        .is_some_and(|symbol| symbol.symbol_type == symbol_type);
+      if !already_imported {
+        self.symbol_table.add_symbol(root_scope, name, symbol_type)?;
+      }
+    }
+
+    Ok(())
   }
 
   fn compile_expression(self: &mut Compiler, expr: &parser::Expression) -> codegen::Expression {
@@ -357,9 +384,13 @@ impl Compiler {
           .symbol_table
           .resolve(self.current_scope(), name)
           .expect("Undefined identifier");
+        let content = match &symbol.symbol_type {
+          SymbolType::UIObject { globalid } => codegen::Argument::Object { globalid: globalid.clone() },
+          _ => codegen::Argument::Identifier(codegen::Variable { name: symbol.unique_name.clone() }),
+        };
         codegen::Expression { 
           dependencies: Vec::new(),
-          content: Some(codegen::Argument::Identifier(codegen::Variable { name: symbol.unique_name.clone() })),
+          content: Some(content),
         }
       },
       parser::Expression::CWScriptBlockID (block_id) => {

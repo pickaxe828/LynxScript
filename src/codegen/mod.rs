@@ -93,6 +93,11 @@ impl CWBlockScriptGenerator {
               t: "string".to_string(), // TODO: Check if "string" is the correct value for key "t"
               ..Default::default()     // TODO: Check if key "l" are crucial for import
             }),
+            Argument::Object { globalid } => json::TextFieldValue::Parameter( json::Parameter {
+              value: globalid,
+              t: "object".to_string(),
+              ..Default::default()     // TODO: Check if key "l" are crucial for import
+            }),
             Argument::RawString(rstr) => json::TextFieldValue::PlainText(rstr), // FIXME: Implement RawString
           }).chain(
             // Return variable are provided to CatWeb as the last parameter of the script block

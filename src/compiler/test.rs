@@ -58,4 +58,73 @@ mod compiler_tests {
     let duplicate = table.add_symbol(root_scope, "x", SymbolType::Variable);
     assert!(duplicate.is_err());
   }
+
+  /// Compile source next to the fixtures directory, returning the generated JSON.
+  fn compile_with_fixtures(input: &str) -> serde_json::Value {
+    let mut compiler = compiler_with_fixtures(input);
+    let output = crate::codegen::CWBlockScriptGenerator::new().generate(compiler.compile());
+    serde_json::from_str(&output).unwrap()
+  }
+
+  fn compiler_with_fixtures(input: &str) -> Compiler {
+    let base_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/compiler/fixtures").into();
+    Compiler::new_with_base_dir(Parser.parse_program_from_str(input).unwrap(), base_dir)
+  }
+
+  fn import_error(input: &str) -> String {
+    format!("{:#}", compiler_with_fixtures(input).resolve_imports().unwrap_err())
+  }
+
+  #[test]
+  fn test_site_import_compiles_to_object_references() {
+    let output = compile_with_fixtures(r#"
+    import { title, docs_link, nested } site from "./site.json";
+    function hide() {
+      #8(#"Make", title, #"invisible");
+      #8(#"Make", docs_link, #"invisible");
+      #8(#"Make", nested, #"invisible");
+    }"#);
+
+    let actions = &output[0]["content"][0]["actions"];
+    for (index, globalid) in ["o\u{7}", "\u{e}W", "nE"].iter().enumerate() {
+      assert_eq!(
+        actions[index]["text"],
+        serde_json::json!(["Make", { "value": globalid, "t": "object", "l": "" }, "invisible"])
+      );
+    }
+  }
+
+  #[test]
+  fn test_parameter_shadows_site_import() {
+    let output = compile_with_fixtures(r#"
+    import { title } site from "./site.json";
+    function log(title) { #0(#"Log", title); }"#);
+
+    let argument = &output[0]["content"][0]["actions"][0]["text"][1];
+    assert_eq!(argument["t"], "string");
+    assert_eq!(argument["value"], "{l!title__s1}");
+  }
+
+  #[test]
+  fn test_same_site_object_can_be_imported_twice() {
+    let mut compiler = compiler_with_fixtures(r#"
+    import { title } site from "./site.json";
+    import { title } site from "./site.json";"#);
+    assert!(compiler.resolve_imports().is_ok());
+  }
+
+  #[test]
+  fn test_site_import_errors() {
+    let missing = import_error(r#"import { button } site from "./site.json";"#);
+    assert!(missing.contains("No UI object with alias \"button\""), "{missing}");
+
+    let duplicate = import_error(r#"import { row } site from "./site.json";"#);
+    assert!(duplicate.contains("Alias \"row\" is used by 2 UI objects"), "{duplicate}");
+
+    let empty = import_error(r#"import { } site from "./site.json";"#);
+    assert!(empty.contains("must name at least one UI object"), "{empty}");
+
+    let no_file = import_error(r#"import { title } site from "./nope.json";"#);
+    assert!(no_file.contains("Failed to read site"), "{no_file}");
+  }
 }

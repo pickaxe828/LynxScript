@@ -62,6 +62,8 @@ pub enum Argument {
   RawString(String),
   Literal(Literal),
   Identifier(Variable),
+  /// Reference to a CatWeb UI object by its `globalid`
+  Object { globalid: String },
 }
 
 #[derive(Debug, PartialEq, Clone)]
