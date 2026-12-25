@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Result;
 
 pub mod json;
-mod schema;
+pub mod schema;
 pub mod structures;
 
 pub use structures::*;

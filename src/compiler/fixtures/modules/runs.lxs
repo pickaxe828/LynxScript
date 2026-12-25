@@ -1,0 +1,11 @@
+import { one, two } from "./a.lxs";
+
+function run(name) { #132(#"Run function", name); }
+
+function runs() { #132(#"Run function", "one"); }
+
+function passes_name() { run("two"); }
+
+function shadowed(two) { #132(#"Run function", "two"); }
+
+function sets_entry() { #131(#"Set entry", "key", #"of", "table", #"to", "one"); }

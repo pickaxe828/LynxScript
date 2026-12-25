@@ -30,7 +30,9 @@ pub struct SymbolRecord {
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum SymbolType {
   Variable,
-  Function,
+  /// Function, referenced by its index in `Compiler::functions`. Its name in the compiled script
+  /// is decided there, not by the symbol's `unique_name`.
+  Function { index: usize },
   Event,
   /// UI object imported from a site JSON, referenced by its CatWeb `globalid`.
   UIObject { globalid: String },
@@ -63,12 +65,18 @@ impl SymbolTable {
     scope_id
   }
 
-  /// Return the parent scope ID for the given scope, or error if at root.
-  pub fn exit_scope(&self, scope_id: ScopeId) -> Result<ScopeId> {
-    self.scopes
-      .get(scope_id.0)
-      .and_then(|scope| scope.parent)
-      .ok_or_else(|| anyhow!("Cannot exit root scope"))
+  /// Create a scope for an imported module, which doesn't see any other scope.
+  pub fn enter_module_scope(&mut self) -> ScopeId {
+    self.scopes.push(Scope {
+      parent: None,
+      symbols: Vec::new(),
+    });
+    ScopeId(self.scopes.len() - 1)
+  }
+
+  /// Return the scope around the given one.
+  pub fn parent(&self, scope_id: ScopeId) -> Option<ScopeId> {
+    self.scopes.get(scope_id.0).and_then(|scope| scope.parent)
   }
 
   /// Insert a symbol into the given scope, error on same-scope duplicates.

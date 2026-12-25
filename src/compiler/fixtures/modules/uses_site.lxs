@@ -1,0 +1,3 @@
+import { title } site from "../site.json";
+
+function hides_title() { #8(#"Make", title, #"invisible"); }

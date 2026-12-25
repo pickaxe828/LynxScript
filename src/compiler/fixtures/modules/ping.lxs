@@ -1,0 +1,3 @@
+import { pong } from "./pong.lxs";
+
+function ping() { pong(); }

@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::vec;
 
@@ -15,40 +14,34 @@ pub mod symbol_table;
 
 mod test;
 
+/// Function from the compiled file or from one of the modules it imports.
 #[derive(Debug, PartialEq, Clone)]
-pub enum Attribute {
-  Inline,
-  ExportAs(String),
+struct Function {
+  /// Name that LynxScript code uses: the `export_as` name if there is one.
+  name: String,
+  /// Name in the compiled script, where the functions of all modules live side by side.
+  /// `None` until the function is used, so that unused functions don't take up names.
+  unique_name: Option<String>,
+  /// Scope of the module that declares the function.
+  module_scope: symbol_table::ScopeId,
+  declaration: parser::FunctionDeclaration,
 }
 
-#[derive(Debug, PartialEq, Clone)]
-pub struct CompilerState {
-  attributes: Vec<Attribute>,
+/// A source file. Each one only sees its own functions and what it imports itself.
+struct Module {
+  /// `None` if the program being compiled didn't come from a file.
+  path: Option<PathBuf>,
+  scope: symbol_table::ScopeId,
+  /// Indices into `Compiler::functions`.
+  functions: Vec<usize>,
+  imports: Vec<ModuleImport>,
 }
 
-impl CompilerState {
-  pub fn new() -> Self {
-    Self {
-      attributes: Vec::new(),
-    }
-  }
-
-  pub fn add_attribute(&mut self, attribute: &parser::Attribute) -> Result<(), anyhow::Error> {
-    match attribute {
-      parser::Attribute::Inline => {
-        self.attributes.push(Attribute::Inline);
-        return Ok(())
-      },
-      parser::Attribute::ExportAs(content_str) => {
-        self.attributes.push(Attribute::ExportAs(content_str.clone()));
-        return Ok(())
-      }
-    }
-  }
-
-  pub fn pop_all_attributes(&mut self) -> Vec<Attribute> {
-    std::mem::take(&mut self.attributes)
-  }
+struct ModuleImport {
+  /// Index of the imported module.
+  module: usize,
+  /// Imports every function if empty.
+  identifiers: Vec<String>,
 }
 
 /// Compiler module: 
@@ -61,10 +54,14 @@ impl CompilerState {
 #[derive(Debug, PartialEq, Clone)]
 pub struct Compiler {
   syntax_tree: parser::Program,
-  state: CompilerState,
   symbol_table: SymbolTable,
   scope_stack: Vec<symbol_table::ScopeId>,
   base_dir: PathBuf,
+  source_path: Option<PathBuf>,
+  /// Functions of all loaded modules, including unused ones.
+  functions: Vec<Function>,
+  /// Indices of the functions to compile, which grows as calls to other functions are found.
+  used_functions: Vec<usize>,
 }
 
 impl Compiler {
@@ -76,10 +73,12 @@ impl Compiler {
   pub fn new_with_base_dir(syntax_tree: parser::Program, base_dir: PathBuf) -> Self {
     let mut temp = Self {
       syntax_tree,
-      state: CompilerState::new(),
       symbol_table: SymbolTable::new(),
       scope_stack: Vec::new(),
       base_dir,
+      source_path: None,
+      functions: Vec::new(),
+      used_functions: Vec::new(),
     };
     let root_scope = temp.symbol_table.root_scope();
     temp.scope_stack.push(root_scope);
@@ -88,96 +87,73 @@ impl Compiler {
     temp
   }
 
+  /// Compile a program read from a file, which its imports are relative to.
+  pub fn new_for_file(syntax_tree: parser::Program, path: &Path) -> Self {
+    let base_dir = path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+    let mut compiler = Self::new_with_base_dir(syntax_tree, base_dir);
+    compiler.source_path = Some(Self::canonical_path(path));
+    compiler
+  }
+
   // TODO: See if the implementation is correct
   pub fn compile(self: &mut Compiler) -> Result<codegen::Program, anyhow::Error> {
     self.resolve_imports()?;
 
-    // Temporarily take the main_block out of self to avoid borrow conflict
-    // This leaves an empty Vec inside self.syntax_tree.main_block temporarily
-    let main_block = std::mem::take(&mut self.syntax_tree.main_block);
+    // Compiling a function may add the functions it calls to the end of the list
+    let mut imported = Vec::new();
+    let mut own = Vec::new();
+    let mut next = 0;
+    while let Some(&index) = self.used_functions.get(next) {
+      let name = self.use_function(index);
+      let function = self.functions[index].clone();
+      let item = self.compile_function(name, &function)?;
+      if function.module_scope == self.symbol_table.root_scope() {
+        own.push(item);
+      } else {
+        imported.push(item);
+      }
+      next += 1;
+    }
 
-    self.register_function_symbols(&main_block)?;
-
-    // Compilation logic goes here
-    let compiled_items: Result<Vec<codegen::Item>, anyhow::Error> = main_block.iter().filter_map(|item| {
-      self.compile_item(item).transpose()
-    }).collect();
-
-    // Restore the main block
-    self.syntax_tree.main_block = main_block;
-
-    Ok(codegen::Program::new(compiled_items?))
+    imported.append(&mut own);
+    Ok(codegen::Program::new(imported))
   }
 
-  fn compile_item(self: &mut Compiler, item: &parser::Item) -> Result<Option<codegen::Item>, anyhow::Error> {
-    match item {
-      parser::Item::Attribute(attr) => {
-        self.state.add_attribute(attr)?;
-        Ok(None)
-      },
-      parser::Item::FunctionDeclaration(func) => {
-        // Compile function declaration
+  // FIXME: Implement function inlining
+  fn compile_function(&mut self, name: String, function: &Function) -> Result<codegen::Item, anyhow::Error> {
+    let func = &function.declaration;
+    let function_scope = self.symbol_table.enter_scope(function.module_scope);
+    self.scope_stack.push(function_scope);
 
-        let attributes = self.state.pop_all_attributes();
-
-        // FIXME: Implement function inlining
-        let inlining: bool = attributes.iter().any(|attr| matches!(attr, Attribute::Inline));
-
-        // FIXME: Implement function renaming on symbol table
-
-        let export_as: Option<String> = attributes.iter().find_map(|attr| match attr {
-          Attribute::ExportAs(name) => {
-            Some(name.clone())
-          },
-          _ => None,
-        });
-
-        let function_name = export_as.unwrap_or_else(|| func.name.clone());
-        let current_scope = self.current_scope();
-        let function_unique_name = self
-          .symbol_table
-          .find_in_scope(current_scope, &function_name)
-          .expect("Function should be registered before compilation")
-          .unique_name
-          .clone();
-
-        let function_scope = self.symbol_table.enter_scope(current_scope);
-        self.scope_stack.push(function_scope);
-
-        let mut parameters = Vec::with_capacity(func.parameters.len());
-        for param in &func.parameters {
-          match param {
-            parser::Expression::Identifier(iden) => {
-              let symbol = self
-                .symbol_table
-                .add_symbol(self.current_scope(), iden, SymbolType::Variable)
-                .with_context(|| format!("In function `{}`", func.name))?;
-              parameters.push(codegen::Variable { name: symbol.unique_name });
-            }
-            _ => anyhow::bail!("Parameters of function `{}` must be names, found {:?}", func.name, param),
-          }
+    let mut parameters = Vec::with_capacity(func.parameters.len());
+    for param in &func.parameters {
+      match param {
+        parser::Expression::Identifier(iden) => {
+          let symbol = self
+            .symbol_table
+            .add_symbol(self.current_scope(), iden, SymbolType::Variable)
+            .with_context(|| format!("In function `{}`", func.name))?;
+          parameters.push(codegen::Variable { name: symbol.unique_name });
         }
-
-        let mut body = Vec::with_capacity(func.body.len());
-        for stmt in &func.body {
-          body.push(
-            self.compile_statement(stmt)
-              .with_context(|| format!("In function `{}`", func.name))?
-          );
-        }
-
-        let function_scope = self.scope_stack.pop().expect("Function scope should be on stack");
-        self.symbol_table
-          .exit_scope(function_scope)
-          .expect("Exiting function scope should succeed");
-
-        Ok(Some(codegen::Item::FunctionDeclaration {
-          name: function_unique_name,
-          body,
-          parameters,
-        }))
+        _ => anyhow::bail!("Parameters of function `{}` must be names, found {:?}", func.name, param),
       }
     }
+
+    let mut body = Vec::with_capacity(func.body.len());
+    for stmt in &func.body {
+      body.push(
+        self.compile_statement(stmt)
+          .with_context(|| format!("In function `{}`", func.name))?
+      );
+    }
+
+    self.scope_stack.pop().expect("Function scope should be on stack");
+
+    Ok(codegen::Item::FunctionDeclaration {
+      name,
+      body,
+      parameters,
+    })
   }
 
   fn compile_statement(self: &mut Compiler, stmt: &parser::Statement) -> Result<codegen::Statement, anyhow::Error> {
@@ -193,33 +169,65 @@ impl Compiler {
     }
   }
 
+  /// Load every imported module and make its functions available to the modules that import them.
   fn resolve_imports(&mut self) -> Result<(), anyhow::Error> {
-    if self.syntax_tree.import_statements.is_empty() {
-      return Ok(());
+    let mut modules = Vec::new();
+    let program = self.syntax_tree.clone();
+    let root_scope = self.symbol_table.root_scope();
+    self.add_module(&mut modules, self.source_path.clone(), program, &self.base_dir.clone(), root_scope)?;
+
+    let mut imported = Vec::new();
+    for import in &modules[0].imports {
+      imported.extend(self.select_functions(&modules[import.module], &import.identifiers)?);
     }
 
-    let mut imported_items = Vec::new();
-    let mut visited = HashSet::new();
-
-    let import_statements = self.syntax_tree.import_statements.clone();
-    for import_stmt in import_statements {
-      let import_path = self.resolve_import_path(&self.base_dir, &import_stmt.path);
-      if import_stmt.is_site {
-        self.import_site_objects(&import_path, &import_stmt.identifiers)?;
-      } else {
-        let mut items = self.load_module_items(&import_path, &import_stmt.identifiers, &mut visited)?;
-        imported_items.append(&mut items);
+    for module in &modules {
+      for &index in &module.functions {
+        self.declare_function(module.scope, index)?;
+      }
+      for import in &module.imports {
+        for index in self.select_functions(&modules[import.module], &import.identifiers)? {
+          self.declare_function(module.scope, index)
+            .with_context(|| format!("Failed to import `{}`", self.functions[index].name))?;
+        }
       }
     }
 
-    if !imported_items.is_empty() {
-      let mut merged = Vec::with_capacity(imported_items.len() + self.syntax_tree.main_block.len());
-      merged.append(&mut imported_items);
-      merged.append(&mut self.syntax_tree.main_block);
-      self.syntax_tree.main_block = merged;
+    // Used first, so that they get to keep their names
+    for index in imported.into_iter().chain(modules[0].functions.iter().copied()) {
+      self.use_function(index);
+    }
+    Ok(())
+  }
+
+  /// Make a function callable from a module. Declaring the same function again does nothing.
+  fn declare_function(&mut self, scope: symbol_table::ScopeId, index: usize) -> Result<(), anyhow::Error> {
+    let name = &self.functions[index].name;
+    let symbol_type = SymbolType::Function { index };
+    let already_declared = self
+      .symbol_table
+      .find_in_scope(scope, name)
+      .is_some_and(|symbol| symbol.symbol_type == symbol_type);
+    if !already_declared {
+      self.symbol_table.add_symbol(scope, name, symbol_type)?;
+    }
+    Ok(())
+  }
+
+  /// Include a function in the compiled script and return its name there.
+  fn use_function(&mut self, index: usize) -> String {
+    if let Some(unique_name) = &self.functions[index].unique_name {
+      return unique_name.clone();
     }
 
-    Ok(())
+    let Function { name, module_scope, .. } = &self.functions[index];
+    let mut unique_name = name.clone();
+    while self.functions.iter().any(|function| function.unique_name.as_ref() == Some(&unique_name)) {
+      unique_name = format!("{}__m{}", unique_name, module_scope.0);
+    }
+    self.functions[index].unique_name = Some(unique_name.clone());
+    self.used_functions.push(index);
+    unique_name
   }
 
   fn resolve_import_path(&self, base_dir: &Path, import_path: &str) -> PathBuf {
@@ -231,105 +239,102 @@ impl Compiler {
     }
   }
 
-  fn load_module_items(
-    &mut self,
-    path: &Path,
-    identifiers: &[String],
-    visited: &mut HashSet<PathBuf>,
-  ) -> Result<Vec<parser::Item>, anyhow::Error> {
-    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if !visited.insert(canonical) {
-      return Ok(Vec::new());
+  fn canonical_path(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+  }
+
+  /// Load a module and everything it imports, unless that was done already. Returns the module's index.
+  fn load_module(&mut self, modules: &mut Vec<Module>, path: &Path) -> Result<usize, anyhow::Error> {
+    let canonical = Self::canonical_path(path);
+    if let Some(index) = modules.iter().position(|module| module.path.as_ref() == Some(&canonical)) {
+      return Ok(index);
     }
 
     let input = std::fs::read_to_string(path)
       .with_context(|| format!("Failed to read module {}", path.display()))?;
-    let mut parser = parser::Parser::new();
-    let program = parser.parse_program_from_str(&input)
+    let program = parser::Parser::new().parse_program_from_str(&input)
       .with_context(|| format!("Failed to parse module {}", path.display()))?;
 
-    let module_base_dir = path
+    let base_dir = path
       .parent()
       .map(Path::to_path_buf)
       .unwrap_or_else(|| self.base_dir.clone());
-    let mut imported_items = self.resolve_imports_for_module(&program.import_statements, &module_base_dir, visited)?;
-    let mut selected_items = self.select_imported_items(&program.main_block, identifiers)?;
-    imported_items.append(&mut selected_items);
-
-    Ok(imported_items)
+    let scope = self.symbol_table.enter_module_scope();
+    self.add_module(modules, Some(canonical), program, &base_dir, scope)
   }
 
-  fn resolve_imports_for_module(
+  fn add_module(
     &mut self,
-    import_statements: &[parser::ImportStatement],
+    modules: &mut Vec<Module>,
+    path: Option<PathBuf>,
+    program: parser::Program,
     base_dir: &Path,
-    visited: &mut HashSet<PathBuf>,
-  ) -> Result<Vec<parser::Item>, anyhow::Error> {
-    let mut imported_items = Vec::new();
+    scope: symbol_table::ScopeId,
+  ) -> Result<usize, anyhow::Error> {
+    let mut functions = Vec::new();
+    let mut export_as = None;
+    for item in program.main_block {
+      match item {
+        parser::Item::Attribute(parser::Attribute::ExportAs(name)) => {
+          export_as.get_or_insert(name);
+        },
+        parser::Item::Attribute(parser::Attribute::Inline) => {},
+        parser::Item::FunctionDeclaration(declaration) => {
+          let name = export_as.take().unwrap_or_else(|| declaration.name.clone());
+          functions.push(self.functions.len());
+          self.functions.push(Function {
+            unique_name: None,
+            name,
+            module_scope: scope,
+            declaration,
+          });
+        },
+      }
+    }
 
-    for import_stmt in import_statements {
+    // Added before its imports are loaded, so that modules can import each other
+    let index = modules.len();
+    modules.push(Module { path, scope, functions, imports: Vec::new() });
+
+    for import_stmt in program.import_statements {
       let import_path = self.resolve_import_path(base_dir, &import_stmt.path);
       if import_stmt.is_site {
-        self.import_site_objects(&import_path, &import_stmt.identifiers)?;
+        self.import_site_objects(scope, &import_path, &import_stmt.identifiers)?;
       } else {
-        let mut items = self.load_module_items(&import_path, &import_stmt.identifiers, visited)?;
-        imported_items.append(&mut items);
+        let module = self.load_module(modules, &import_path)?;
+        modules[index].imports.push(ModuleImport { module, identifiers: import_stmt.identifiers });
       }
     }
 
-    Ok(imported_items)
+    Ok(index)
   }
 
-  fn select_imported_items(
-    &self,
-    items: &[parser::Item],
-    identifiers: &[String],
-  ) -> Result<Vec<parser::Item>, anyhow::Error> {
+  /// Find the functions an import asks for, in the order the module declares them.
+  fn select_functions(&self, module: &Module, identifiers: &[String]) -> Result<Vec<usize>, anyhow::Error> {
     if identifiers.is_empty() {
-      return Ok(items.to_vec());
+      return Ok(module.functions.clone());
     }
 
-    let requested: HashSet<String> = identifiers.iter().cloned().collect();
-    let mut selected = Vec::new();
-    let mut pending_attributes = Vec::new();
-    let mut found = HashSet::new();
-
-    for item in items {
-      match item {
-        parser::Item::Attribute(_) => pending_attributes.push(item.clone()),
-        parser::Item::FunctionDeclaration(func) => {
-          let exported_name = Self::exported_name(func, &pending_attributes);
-          if requested.contains(&exported_name) {
-            found.insert(exported_name);
-            selected.extend(pending_attributes.drain(..));
-            selected.push(item.clone());
-          } else {
-            pending_attributes.clear();
-          }
-        }
-      }
-    }
-
-    let missing: Vec<String> = requested
-      .difference(&found)
-      .cloned()
+    let selected: Vec<usize> = module.functions.iter().copied()
+      .filter(|&index| identifiers.contains(&self.functions[index].name))
+      .collect();
+    let missing: Vec<&str> = identifiers.iter()
+      .filter(|name| !selected.iter().any(|&index| self.functions[index].name == **name))
+      .map(String::as_str)
       .collect();
     if !missing.is_empty() {
-      return Err(anyhow::anyhow!("Missing imports: {}", missing.join(", ")));
+      anyhow::bail!("Missing imports: {}", missing.join(", "));
     }
 
     Ok(selected)
   }
 
-  fn exported_name(func: &parser::FunctionDeclaration, attributes: &[parser::Item]) -> String {
-    let export_as = attributes.iter().find_map(|item| match item {
-      parser::Item::Attribute(parser::Attribute::ExportAs(name)) => Some(name.clone()),
-      _ => None,
-    });
-    export_as.unwrap_or_else(|| func.name.clone())
-  }
-
-  fn import_site_objects(&mut self, path: &Path, identifiers: &[String]) -> Result<(), anyhow::Error> {
+  fn import_site_objects(
+    &mut self,
+    scope: symbol_table::ScopeId,
+    path: &Path,
+    identifiers: &[String],
+  ) -> Result<(), anyhow::Error> {
     if identifiers.is_empty() {
       return Err(anyhow::anyhow!("Site import from {} must name at least one UI object", path.display()));
     }
@@ -339,20 +344,19 @@ impl Compiler {
     let site = site::Site::from_json(&input)
       .with_context(|| format!("Failed to load site {}", path.display()))?;
 
-    let root_scope = self.symbol_table.root_scope();
     for name in identifiers {
       let globalid = site
         .find_globalid(name)
         .with_context(|| format!("Failed to import from site {}", path.display()))?;
       let symbol_type = SymbolType::UIObject { globalid: globalid.to_string() };
 
-      // Several modules may import the same UI object
+      // The same UI object may be imported twice
       let already_imported = self
         .symbol_table
-        .find_in_scope(root_scope, name)
+        .find_in_scope(scope, name)
         .is_some_and(|symbol| symbol.symbol_type == symbol_type);
       if !already_imported {
-        self.symbol_table.add_symbol(root_scope, name, symbol_type)?;
+        self.symbol_table.add_symbol(scope, name, symbol_type)?;
       }
     }
 
@@ -363,6 +367,9 @@ impl Compiler {
     // Compile the expression based on it's type
     match expr {
       parser::Expression::Literal (literal) => {
+        if let parser::Literal::String(text) = literal {
+          self.check_function_name_in_text(text)?;
+        }
 
         let content = match literal {
           parser::Literal::Bool(bool) 
@@ -390,6 +397,7 @@ impl Compiler {
           .ok_or_else(|| anyhow::anyhow!("Undefined identifier `{}`", name))?;
         let content = match &symbol.symbol_type {
           SymbolType::UIObject { globalid } => codegen::Argument::Object { globalid: globalid.clone() },
+          SymbolType::Function { .. } => anyhow::bail!("Function `{}` can't be used as a value, write its name as a string instead", name),
           _ => codegen::Argument::Identifier(codegen::Variable { name: symbol.unique_name.clone() }),
         };
         Ok(codegen::Expression { 
@@ -419,13 +427,16 @@ impl Compiler {
           rhs_as_arg,
         ];
         Self::check_function_arguments(&arguments)?;
+        let function_name = Self::map_bin_op(op)?;
+        let function_name = self.use_function_named(&function_name)
+          .with_context(|| format!("The {:?} operator needs `{}` from math.lxs", op, function_name))?;
         // Generate the call
         let call = codegen::Call::FunctionCall {
           dependencies: vec![
             lhs_compiled.dependencies,
             rhs_compiled.dependencies,
           ].into_iter().flatten().collect(),
-          function_name: codegen::Variable { name: Compiler::map_bin_op(op)? },
+          function_name,
           arguments,
           return_var: None, // FIXME: Match return variable
         };
@@ -446,7 +457,11 @@ impl Compiler {
   pub fn compile_call(&mut self, function: &parser::Expression, arguments: &Vec<parser::Expression>) -> Result<codegen::Expression, anyhow::Error> {
     // Compile arguments of the call first
     let (dependencies, arguments): (Vec<Vec<codegen::Call>>, Vec<codegen::Argument>) = arguments.iter()
-      .map(|arg| {
+      .enumerate()
+      .map(|(index, arg)| {
+        if let Some(name) = self.compile_function_slot(function, index, arg) {
+          return Ok((Vec::new(), name));
+        }
         let dep_expr = self.compile_expression(arg)?;
         let dep_var = dep_expr.content.ok_or_else(Self::no_value_error)?;
         Ok((
@@ -463,19 +478,13 @@ impl Compiler {
       // Normal function calls
     // FIXME: Handle function inlining
       parser::Expression::Identifier(iden) => {
-        let symbol = self
-          .symbol_table
-          .resolve(self.current_scope(), iden)
-          .ok_or_else(|| anyhow::anyhow!("Undefined function `{}`", iden))?;
-        if symbol.symbol_type != SymbolType::Function {
-          anyhow::bail!("`{}` is not a function", iden);
-        }
+        let function_name = self.use_function_named(iden)?;
         Self::check_function_arguments(&arguments)?;
         Ok(codegen::Expression {
           dependencies: vec![
             codegen::Call::FunctionCall {
               dependencies: dependencies.into_iter().flatten().collect(),
-              function_name: codegen::Variable { name: symbol.unique_name.clone() },
+              function_name,
               arguments: arguments,
               // FIXME: Return variable handling
               return_var: None,
@@ -506,27 +515,67 @@ impl Compiler {
     }
   }
 
-  fn register_function_symbols(&mut self, items: &[parser::Item]) -> Result<(), anyhow::Error> {
-    let mut prepass_state = CompilerState::new();
-    let root_scope = self.current_scope();
-    for item in items {
-      match item {
-        parser::Item::Attribute(attr) => {
-          prepass_state.add_attribute(attr)?;
-        }
-        parser::Item::FunctionDeclaration(func) => {
-          let attributes = prepass_state.pop_all_attributes();
-          let export_as = attributes.iter().find_map(|attr| match attr {
-            Attribute::ExportAs(name) => Some(name.clone()),
-            _ => None,
-          });
-          let function_name = export_as.unwrap_or_else(|| func.name.clone());
-          self.symbol_table
-            .add_symbol(root_scope, &function_name, SymbolType::Function)?;
-        }
+  /// Include the function a call or operator refers to, and return its name in the compiled script.
+  fn use_function_named(&mut self, name: &str) -> Result<codegen::Variable, anyhow::Error> {
+    let symbol = self
+      .symbol_table
+      .resolve(self.current_scope(), name)
+      .ok_or_else(|| anyhow::anyhow!("Undefined function `{}`", name))?;
+    let SymbolType::Function { index } = symbol.symbol_type else {
+      anyhow::bail!("`{}` is not a function", name);
+    };
+    Ok(codegen::Variable { name: self.use_function(index) })
+  }
+
+  /// Compile a string in a slot where a block expects a function's name, like in
+  /// `#132(#"Run function", "f")`. Returns None for anything else.
+  fn compile_function_slot(
+    &mut self,
+    block: &parser::Expression,
+    index: usize,
+    argument: &parser::Expression,
+  ) -> Option<codegen::Argument> {
+    let parser::Expression::CWScriptBlockID(block_id) = block else { return None };
+    if !codegen::schema::input_at(block_id, index)?.is_function_name() {
+      return None;
+    }
+    let parser::Expression::Literal(literal) = argument else { return None };
+    match literal {
+      parser::Literal::String(name) => {
+        let function = self.find_function_by_text(name)?;
+        Some(codegen::Argument::Literal(codegen::Literal { value: self.use_function(function) }))
+      },
+      parser::Literal::RawString(name) => {
+        let function = self.find_function_by_text(name)?;
+        Some(codegen::Argument::RawString(self.use_function(function)))
+      },
+      _ => None,
+    }
+  }
+
+  /// Strings elsewhere may end up in such a slot too, for example through a parameter. Include the
+  /// function they name, and make sure that it wasn't renamed as the string would be wrong then.
+  fn check_function_name_in_text(&mut self, text: &str) -> Result<(), anyhow::Error> {
+    if let Some(index) = self.find_function_by_text(text) {
+      let unique_name = self.use_function(index);
+      if unique_name != text {
+        anyhow::bail!(
+          "\"{}\" may refer to the function `{}`, but another file has a function with that name too. Rename one of them",
+          text, text
+        );
       }
     }
     Ok(())
+  }
+
+  /// Find a function of the current module by a name in a string, which parameters can't shadow.
+  fn find_function_by_text(&self, text: &str) -> Option<usize> {
+    let scope = self.current_scope();
+    let module_scope = self.symbol_table.parent(scope).unwrap_or(scope);
+    match self.symbol_table.find_in_scope(module_scope, text)?.symbol_type {
+      SymbolType::Function { index } => Some(index),
+      _ => None,
+    }
   }
 
   fn current_scope(&self) -> symbol_table::ScopeId {

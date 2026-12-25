@@ -38,14 +38,10 @@ fn run(args: Args) -> Result<(), anyhow::Error> {
 
   let input = std::fs::read_to_string(&args.compile)
     .with_context(|| format!("Failed to read {}", args.compile))?;
-  let base_dir = std::path::Path::new(&args.compile)
-    .parent()
-    .unwrap_or_else(|| std::path::Path::new("."))
-    .to_path_buf();
   let mut parser = parser::Parser::new();
   let syntax_tree = parser.parse_program_from_str(&input)
     .with_context(|| format!("Failed to parse {}", args.compile))?;
-  let mut compiler = compiler::Compiler::new_with_base_dir(syntax_tree.clone(), base_dir);
+  let mut compiler = compiler::Compiler::new_for_file(syntax_tree, args.compile.as_ref());
   let program = compiler.compile()?;
   let generator = codegen::CWBlockScriptGenerator::new();
   let script = generator.generate(program);
