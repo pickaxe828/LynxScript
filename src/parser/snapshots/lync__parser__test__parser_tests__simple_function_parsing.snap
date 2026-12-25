@@ -3,7 +3,15 @@ source: src/parser/test.rs
 expression: syntax_tree
 ---
 Program {
-    link_statements: [],
+    import_statements: [
+        ImportStatement {
+            identifiers: [
+                "add",
+            ],
+            path: "./src/lib/math.lxs",
+            is_site: false,
+        },
+    ],
     main_block: [
         Attribute(
             ExportAs(

@@ -5,12 +5,10 @@ use serde_json;
 /// Data structures of CatWeb JSONs, used for code generation.
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Script {
-  // This isn't needed when generating single scripts?
-  // pub globalid: String,
+  pub globalid: String,
   pub alias: String,
   pub class: String,
   pub content: Vec<CodeCard>
-  // globalid: String,
 }
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
@@ -33,6 +31,10 @@ pub enum CodeCard {
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize, Default)]
 pub struct FunctionDeclaration {
     pub globalid: String,
+    /// Position and width of the card in the CatWeb editor
+    pub x: String,
+    pub y: String,
+    pub width: String,
     pub variable_overrides: Vec<FunctionParameter>,
     pub id: String,
     pub text: Vec<TextFieldValue>,
@@ -84,7 +86,15 @@ impl Default for Tuple {
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize, Default)]
 pub struct Parameter {
-  pub value: String,
-  pub l: String,
+  /// Left out of the JSON when an optional slot isn't filled in
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub value: Option<String>,
+  /// Slot label, left out when the slot has none
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub l: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub href: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub assetbrowser: Option<String>,
   pub t: String,
 }

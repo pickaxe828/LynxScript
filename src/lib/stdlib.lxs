@@ -1,4 +1,17 @@
 #[export_as("console.log")]
-function log(arg) {
-  #0(#"", arg);
+#[inline]
+function log(msg) {
+  LOG(msg);
+}
+
+#[export_as("console.warn")]
+#[inline]
+function warn(msg) {
+  WARN(msg);
+}
+
+#[export_as("console.error")]
+#[inline]
+function error(msg) {
+  ERROR(msg);
 }

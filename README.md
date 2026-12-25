@@ -17,6 +17,17 @@ function log(arg) {
   #0(#"", arg);
 }
 ```
+### Using UI objects from a site
+Give the UI object an alias in CatWeb, export the site as JSON, then import the object by its alias:
+```js
+import { title } site from "./site.json";
+
+function hide_title() {
+  #8(#"Make", title, #"invisible");
+}
+```
+The alias must be a valid LynxScript name (it can't start with a digit) and unique within the site.
+
 ### Command line interface
 ```bash
 # Compile a LynxScript source file to JSON and output it to output.json
@@ -32,7 +43,7 @@ lync -c ./src/main.lxs
 - [x] Event handlers
 - [x] Raw CatWeb block ID calls
 - [x] In-language standard library implementation
-- [ ] Link statement (Importing site JSON files and reference UI objects)
+- [ ] Import statement (modules and site JSON UI objects)
 - [ ] Arbitary expression compilation (binary, boolean)
 - [ ] Return statements
 - [ ] If statements

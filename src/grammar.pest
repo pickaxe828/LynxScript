@@ -1,11 +1,13 @@
 // TODO: If statements/ expressions
 // TODO: Loops/ continue/ break
 
-program = { SOI ~ LinkStatementList ~ TopLevelMainBlock ~ EOI }
+program = { SOI ~ ImportStatementList ~ TopLevelMainBlock ~ EOI }
 
-LinkStatementList = { LinkStatement* }
+ImportStatementList = { ImportStatement* }
 
-LinkStatement = { "link" ~ string_literal ~ ";" }
+ImportStatement = { "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ "from" ~ string_literal ~ ";" }
+IdentifierList = { (Identifier ~ ",")* ~ Identifier? }
+SiteKeyword = { "site" }
 
 TopLevelMainBlock = _{
   Item*
@@ -56,12 +58,18 @@ PrimaryExpression = _{
   CWScriptBlockID 
   | LiteralExpression 
   | Identifier 
-  | "(" ~ (Expression)? ~ ")" }
+  | "(" ~ Expression ~ ")" }
 
 CWScriptBlockID = ${ "#" ~ ASCII_DIGIT+ }
 
+// Reserved words, which can't be used as names.
+// `site` and `from` are only special inside import statements, so they stay usable.
+Keyword = @{ ("import" | "function" | "let" | "true" | "false") ~ !IdentifierChar }
+IdentifierChar = _{ ASCII_ALPHANUMERIC | "_" }
+
 Identifier = @{
-  (ASCII_ALPHA | "_")
+  !Keyword
+  ~ (ASCII_ALPHA | "_")
   ~ (ASCII_ALPHANUMERIC | "_" | ASCII_DIGIT)*
 }
 
@@ -94,8 +102,8 @@ float_literal = ${
 }
 
 boolean_literal = { true_literal | false_literal }
-true_literal = ${ "true" }
-false_literal = ${ "false" }
+true_literal = ${ "true" ~ !IdentifierChar }
+false_literal = ${ "false" ~ !IdentifierChar }
 
 WHITESPACE = _{ " " | "\t" | NEWLINE }
 COMMENT = _{ "//" ~ (!NEWLINE ~ ANY)* ~ NEWLINE }
