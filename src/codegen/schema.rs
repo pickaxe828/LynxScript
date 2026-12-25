@@ -33,6 +33,16 @@ pub struct Input {
   pub assetbrowser: Option<String>,
 }
 
+impl Input {
+  /// Whether the slot takes the name of a function that is defined in a script.
+  ///
+  /// CatWeb tells labels apart with invisible characters: "function\u{200d}" is a script's function
+  /// too (block 131), while "function\u{200b}" is a built-in math function (block 114).
+  pub fn is_function_name(&self) -> bool {
+    matches!(self.l.as_deref(), Some("function" | "function\u{200d}"))
+  }
+}
+
 static BLOCKS: LazyLock<HashMap<String, Vec<Slot>>> = LazyLock::new(|| {
   let schema: Schema = serde_json::from_str(include_str!("../lib/gen/schema.json"))
     .expect("The bundled block schema should be valid");

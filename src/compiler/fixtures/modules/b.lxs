@@ -1,0 +1,7 @@
+import { ADD } from "../../../lib/math.lxs";
+
+function helper(x) { x + x; }
+
+function other(x) { helper(x); }
+
+function sees_main() { main(); }

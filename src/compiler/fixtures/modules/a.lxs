@@ -1,0 +1,9 @@
+function one() { }
+
+function two() { }
+
+function unused() { }
+
+function helper(x) { one(); }
+
+function with_helper(x) { helper(x); }
