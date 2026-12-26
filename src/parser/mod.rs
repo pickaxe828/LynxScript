@@ -1,6 +1,4 @@
-use anyhow::{self, Error};
-
-use pest::{Parser as _Parser, Span, iterators::Pair, iterators::Pairs, pratt_parser::PrattParser};
+use pest::{Parser as _Parser, iterators::Pair, iterators::Pairs, pratt_parser::PrattParser};
 use pest_derive::Parser as _Parser;
 
 mod test;
@@ -92,6 +90,7 @@ pub enum BinOperator {
 pub enum UnaryOperator {
   NumeralNegation,
   LogicalNegation,
+  #[allow(dead_code)] // Calls are parsed into `Expression` instead
   CallExpression,
 }
 
@@ -135,13 +134,11 @@ impl Parser {
   }
 
   pub fn parse_program_from_str(self: &mut Parser, input: &str) -> Result<Program, anyhow::Error> {
-    Ok(
-      self.parse_program(
-        self
-          .parse_rule(Rule::program, input)?
-          .next()
-          .expect("Program should match once"),
-      )?,
+    self.parse_program(
+      self
+        .parse_rule(Rule::program, input)?
+        .next()
+        .expect("Program should match once"),
     )
   }
 
@@ -184,22 +181,19 @@ impl Parser {
     match input.as_rule() {
       Rule::Attribute => {
         let (line, column) = input.line_col();
-        let mut input_iter = input.into_inner();
+        let input_iter = input.into_inner();
         let attribute_name = input_iter
           .find_first_tagged("attr_name")
           .expect("There should be attribute name in attribute")
           .as_str()
           .to_string();
-        let attribute_content =
-          if let Some(content_pair) = input_iter.find_first_tagged("attr_content") {
-            Some(content_pair.as_str().trim_matches('"').to_string())
-          } else {
-            None
-          };
+        let attribute_content = input_iter
+          .find_first_tagged("attr_content")
+          .map(|content_pair| content_pair.as_str().trim_matches('"').to_string());
         match attribute_name.as_str() {
           "inline" => Ok(Attribute::Inline),
           "export_as" => Ok(Attribute::ExportAs(
-            attribute_content.unwrap_or_else(|| attribute_name),
+            attribute_content.unwrap_or(attribute_name),
           )),
           attr_str => Err(anyhow::anyhow!(
             "Unknown attribute `{}` at {}:{}",
@@ -362,12 +356,11 @@ impl Parser {
             function: Box::new(expr),
             arguments: if postfix_inner_iter.len() > 0 {
               postfix_inner_iter
-                .map(|arg_pair| {
+                .flat_map(|arg_pair| {
                   self
                     .expand_comma_expression(self.parse_expression(arg_pair))
                     .unwrap()
                 })
-                .flatten()
                 .collect::<Vec<Expression>>()
             } else {
               vec![]

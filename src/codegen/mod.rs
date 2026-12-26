@@ -1,9 +1,6 @@
 use std::cell::Cell;
 use std::vec;
 
-use serde::{Deserialize, Serialize};
-use serde_json::Result;
-
 pub mod json;
 pub mod schema;
 pub mod structures;
@@ -25,7 +22,7 @@ impl CWBlockScriptGenerator {
 
   pub fn generate(&self, program: Program) -> String {
     let json_program = json::Wrapper::Script(vec![self.generate_program(program)]);
-    format!("{}", serde_json::to_string(&json_program).unwrap())
+    serde_json::to_string(&json_program).unwrap()
   }
 
   /// Return a `globalid` that is unique within the generated output.
@@ -76,7 +73,7 @@ impl CWBlockScriptGenerator {
             .collect(),
           actions: body
             .into_iter()
-            .map(|statement| {
+            .flat_map(|statement| {
               let content = statement.content.into_iter();
               let depedencies = statement.dependencies.into_iter();
               // Put dependency calls before content, since dependencies should execute first
@@ -84,7 +81,6 @@ impl CWBlockScriptGenerator {
                 .map(|call| self.generate_script_block(call))
                 .chain(content.map(|call| self.generate_script_block(call)))
             })
-            .flatten()
             .collect(),
           globalid: self.next_global_id(),
           // Cards are 350 wide, so this leaves a gap of 50 between them
@@ -93,14 +89,15 @@ impl CWBlockScriptGenerator {
           width: "350".to_string(),
         })
       }
+      // Event generation is not implemented yet
+      #[allow(unreachable_code, unused_variables)]
       Item::Event { name, body } => {
         json::CodeCard::Event(json::Event {
           id: todo!(),
           text: vec![],    // TODO
           actions: vec![], // TODO
           ..Default::default()
-        });
-        todo!()
+        })
       }
     }
   }
@@ -111,7 +108,7 @@ impl CWBlockScriptGenerator {
         block_id,
         arguments,
         return_var,
-        dependencies,
+        dependencies: _,
       } => {
         json::Action {
           text: arguments
@@ -125,19 +122,17 @@ impl CWBlockScriptGenerator {
               // So we append it to the end of the arguments list if it's Some
               //
               // Chain return_var as the last element if it's Some
-              (|| -> Vec<json::TextFieldValue> {
-                if let Some(return_var) = return_var {
-                  // Return a vector with the return_var as the only element if return_var is Some
-                  vec![json::TextFieldValue::Parameter(json::Parameter {
-                    value: Some(return_var.name),
-                    t: "string".to_string(), // TODO: Check if "string" is the correct value for key "t"
-                    ..Default::default()     // TODO: Check if key "l" are crucial for import
-                  })]
-                } else {
-                  // Else return_var is None, return empty vec
-                  vec![]
-                }
-              })(),
+              if let Some(return_var) = return_var {
+                // Return a vector with the return_var as the only element if return_var is Some
+                vec![json::TextFieldValue::Parameter(json::Parameter {
+                  value: Some(return_var.name),
+                  t: "string".to_string(), // TODO: Check if "string" is the correct value for key "t"
+                  ..Default::default()     // TODO: Check if key "l" are crucial for import
+                })]
+              } else {
+                // Else return_var is None, return empty vec
+                vec![]
+              },
             )
             .collect(),
           id: block_id.id,
@@ -145,7 +140,7 @@ impl CWBlockScriptGenerator {
         }
       }
       Call::FunctionCall {
-        dependencies,
+        dependencies: _,
         function_name,
         arguments,
         return_var,

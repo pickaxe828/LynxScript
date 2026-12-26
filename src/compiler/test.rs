@@ -1,5 +1,4 @@
 #[cfg(test)]
-
 mod compiler_tests {
   use crate::{compiler::Compiler, compiler::symbol_table, parser::Parser};
   use insta::assert_debug_snapshot;

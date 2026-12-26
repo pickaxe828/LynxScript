@@ -65,6 +65,7 @@ pub struct Compiler {
 }
 
 impl Compiler {
+  #[allow(dead_code)] // Only used by tests
   pub fn new(syntax_tree: parser::Program) -> Self {
     let base_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     Self::new_with_base_dir(syntax_tree, base_dir)
@@ -549,7 +550,7 @@ impl Compiler {
   pub fn compile_call(
     &mut self,
     function: &parser::Expression,
-    arguments: &Vec<parser::Expression>,
+    arguments: &[parser::Expression],
   ) -> Result<codegen::Expression, anyhow::Error> {
     // Compile arguments of the call first
     let (dependencies, arguments): (Vec<Vec<codegen::Call>>, Vec<codegen::Argument>) = arguments
@@ -568,7 +569,7 @@ impl Compiler {
       .unzip();
 
     // Match cases based on type of the function call
-    match &*function {
+    match function {
       // Normal function calls
       // FIXME: Handle function inlining
       parser::Expression::Identifier(iden) => {
@@ -578,7 +579,7 @@ impl Compiler {
           dependencies: vec![codegen::Call::FunctionCall {
             dependencies: dependencies.into_iter().flatten().collect(),
             function_name,
-            arguments: arguments,
+            arguments,
             // FIXME: Return variable handling
             return_var: None,
           }],
@@ -595,7 +596,7 @@ impl Compiler {
             block_id: codegen::CWScriptBlockID {
               id: action_id.to_owned(),
             },
-            arguments: arguments,
+            arguments,
             return_var: None,
           }],
           // FIXME: Return values from raw calls not implemented yet
@@ -736,6 +737,7 @@ impl Compiler {
   }
 
   /// Moves all the function declarations to the top of the main block
+  #[allow(dead_code)]
   pub fn hoist_items(&mut self) {
     let mut hoisted_items: Vec<parser::Item> = Vec::new();
     let mut other_items: Vec<parser::Item> = Vec::new();
@@ -753,6 +755,7 @@ impl Compiler {
   }
 
   /// Generate CatWeb calls
+  #[allow(dead_code, unused_variables)]
   pub fn generate_catweb_sync_call(
     name: codegen::Variable,
     argument: Vec<codegen::Argument>,

@@ -35,6 +35,7 @@ pub enum SymbolType {
   Function {
     index: usize,
   },
+  #[allow(dead_code)] // Not implemented yet
   Event,
   /// UI object imported from a site JSON, referenced by its CatWeb `globalid`.
   UIObject {

@@ -39,6 +39,7 @@ pub struct CWScriptBlockID {
 }
 
 #[derive(Debug, PartialEq, Clone)]
+#[allow(dead_code)]
 pub enum Identifier {
   Name(Variable),
   CWScriptBlockID(CWScriptBlockID),
@@ -51,10 +52,8 @@ pub enum Item {
     parameters: Vec<Variable>, // FIXME: Variables only
     body: Vec<Statement>,
   },
-  Event {
-    name: String,
-    body: Vec<Statement>,
-  },
+  #[allow(dead_code)] // Not implemented yet
+  Event { name: String, body: Vec<Statement> },
 }
 
 #[derive(Debug, PartialEq, Clone)]

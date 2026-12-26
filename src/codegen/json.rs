@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use serde_json;
 
 /// Data structures of CatWeb JSONs, used for code generation.
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]

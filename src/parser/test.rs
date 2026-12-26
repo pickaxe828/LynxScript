@@ -1,5 +1,4 @@
 #[cfg(test)]
-
 mod parser_tests {
   use crate::parser::Parser;
   use insta::assert_debug_snapshot;

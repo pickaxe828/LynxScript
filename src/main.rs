@@ -7,9 +7,6 @@ mod codegen;
 mod compiler;
 mod parser;
 
-use serde::Serialize;
-use serde_json;
-
 #[derive(ClapParser, Debug)]
 #[command(version, about, long_about = None)]
 pub struct Args {
