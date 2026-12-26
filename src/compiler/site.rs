@@ -1,6 +1,6 @@
 //! Reads exported CatWeb site JSON, so scripts can refer to its UI objects by alias.
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 
 /// An exported CatWeb site. Only the fields needed to look up UI objects are read.
@@ -36,7 +36,11 @@ impl Site {
         .globalid
         .as_deref()
         .ok_or_else(|| anyhow!("UI object with alias \"{}\" has no globalid", alias)),
-      _ => Err(anyhow!("Alias \"{}\" is used by {} UI objects, but it must be unique", alias, matches.len())),
+      _ => Err(anyhow!(
+        "Alias \"{}\" is used by {} UI objects, but it must be unique",
+        alias,
+        matches.len()
+      )),
     }
   }
 }

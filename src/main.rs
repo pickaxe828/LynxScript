@@ -4,11 +4,8 @@ use anyhow::Context;
 use clap::Parser as ClapParser;
 
 mod codegen;
-mod parser;
 mod compiler;
-
-use serde::Serialize;
-use serde_json;
+mod parser;
 
 #[derive(ClapParser, Debug)]
 #[command(version, about, long_about = None)]
@@ -39,7 +36,8 @@ fn run(args: Args) -> Result<(), anyhow::Error> {
   let input = std::fs::read_to_string(&args.compile)
     .with_context(|| format!("Failed to read {}", args.compile))?;
   let mut parser = parser::Parser::new();
-  let syntax_tree = parser.parse_program_from_str(&input)
+  let syntax_tree = parser
+    .parse_program_from_str(&input)
     .with_context(|| format!("Failed to parse {}", args.compile))?;
   let mut compiler = compiler::Compiler::new_for_file(syntax_tree, args.compile.as_ref());
   let program = compiler.compile()?;
@@ -49,7 +47,7 @@ fn run(args: Args) -> Result<(), anyhow::Error> {
     Some(output_path) => {
       std::fs::write(output_path, script)
         .with_context(|| format!("Failed to write {}", output_path))?;
-    },
+    }
     None => {
       println!("{}", script);
     }
