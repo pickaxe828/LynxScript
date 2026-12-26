@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 /// Stable identifier for a scope within the symbol table.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
@@ -32,10 +32,14 @@ pub enum SymbolType {
   Variable,
   /// Function, referenced by its index in `Compiler::functions`. Its name in the compiled script
   /// is decided there, not by the symbol's `unique_name`.
-  Function { index: usize },
+  Function {
+    index: usize,
+  },
   Event,
   /// UI object imported from a site JSON, referenced by its CatWeb `globalid`.
-  UIObject { globalid: String },
+  UIObject {
+    globalid: String,
+  },
 }
 
 impl SymbolTable {
@@ -80,7 +84,12 @@ impl SymbolTable {
   }
 
   /// Insert a symbol into the given scope, error on same-scope duplicates.
-  pub fn add_symbol(&mut self, scope_id: ScopeId, name: &str, symbol_type: SymbolType) -> Result<SymbolRecord> {
+  pub fn add_symbol(
+    &mut self,
+    scope_id: ScopeId,
+    name: &str,
+    symbol_type: SymbolType,
+  ) -> Result<SymbolRecord> {
     let is_shadowing = self.is_shadowing_name(scope_id, name);
     let unique_name = if is_shadowing {
       format!("{}__s{}", name, scope_id.0)
@@ -89,7 +98,11 @@ impl SymbolTable {
     };
 
     if self.find_in_scope(scope_id, name).is_some() {
-      return Err(anyhow!("Duplicate symbol in scope {:?}: {}", scope_id, name));
+      return Err(anyhow!(
+        "Duplicate symbol in scope {:?}: {}",
+        scope_id,
+        name
+      ));
     }
 
     let scope = self
@@ -109,9 +122,12 @@ impl SymbolTable {
 
   /// Find a symbol by name within a single scope only.
   pub fn find_in_scope(&self, scope_id: ScopeId, name: &str) -> Option<&SymbolRecord> {
-    self.scopes
-      .get(scope_id.0)
-      .and_then(|scope| scope.symbols.iter().find(|symbol| symbol.original_name == name))
+    self.scopes.get(scope_id.0).and_then(|scope| {
+      scope
+        .symbols
+        .iter()
+        .find(|symbol| symbol.original_name == name)
+    })
   }
 
   /// Resolve a name by walking parent scopes outward from the given scope.

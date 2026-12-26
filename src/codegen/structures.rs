@@ -30,12 +30,12 @@ pub struct Literal {
 
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct Variable {
-  pub name: String
+  pub name: String,
 }
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct CWScriptBlockID {
-  pub id: String
+  pub id: String,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -54,7 +54,7 @@ pub enum Item {
   Event {
     name: String,
     body: Vec<Statement>,
-  }
+  },
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -63,7 +63,9 @@ pub enum Argument {
   Literal(Literal),
   Identifier(Variable),
   /// Reference to a CatWeb UI object by its `globalid`
-  Object { globalid: String },
+  Object {
+    globalid: String,
+  },
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -79,5 +81,5 @@ pub enum Call {
     block_id: CWScriptBlockID,
     arguments: Vec<Argument>,
     return_var: Option<Variable>,
-  }
+  },
 }

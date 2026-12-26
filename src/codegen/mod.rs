@@ -18,7 +18,9 @@ pub struct CWBlockScriptGenerator {
 
 impl CWBlockScriptGenerator {
   pub fn new() -> Self {
-    Self { global_id_count: Cell::new(0) }
+    Self {
+      global_id_count: Cell::new(0),
+    }
   }
 
   pub fn generate(&self, program: Program) -> String {
@@ -38,60 +40,66 @@ impl CWBlockScriptGenerator {
       class: String::from("script"),
       alias: String::from(""),
       globalid: self.next_global_id(),
-      content: program.main_block.into_iter().enumerate()
-        .map(|(index, item)| self.generate_item(item, index)).collect(),
+      content: program
+        .main_block
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| self.generate_item(item, index))
+        .collect(),
     }
   }
 
   /// Generate a code card. `index` is its position among the cards, used to lay them out in a row.
   pub fn generate_item(&self, item: Item, index: usize) -> json::CodeCard {
     match item {
-      Item::FunctionDeclaration { name, parameters, body } => {
-        json::CodeCard::FunctionDeclaration(
-          json::FunctionDeclaration{
-            // ID: Function declaration
-            id: "6".to_string(),
-            text: vec![
-              json::TextFieldValue::PlainText("Define function".to_string()),
-              json::TextFieldValue::Parameter(json::Parameter {    // Function name
-                value: Some(name), 
-                t: "string".to_string(),
-                l: Some("function".to_string()),
+      Item::FunctionDeclaration {
+        name,
+        parameters,
+        body,
+      } => {
+        json::CodeCard::FunctionDeclaration(json::FunctionDeclaration {
+          // ID: Function declaration
+          id: "6".to_string(),
+          text: vec![
+            json::TextFieldValue::PlainText("Define function".to_string()),
+            json::TextFieldValue::Parameter(json::Parameter {
+              // Function name
+              value: Some(name),
+              t: "string".to_string(),
+              l: Some("function".to_string()),
               ..Default::default()
-              }),
-            ],
-            variable_overrides: parameters.into_iter()
-              .map(|param| json::FunctionParameter { value: param.name }).collect(),
-            actions: body.into_iter()
-              .map(|statement| {
-                let content = statement.content.into_iter();
-                let depedencies = statement.dependencies.into_iter();
-                // Put dependency calls before content, since dependencies should execute first
-                depedencies.map(|call|
-                  self.generate_script_block(call)
-                ).chain(
-                  content.map(|call|
-                    self.generate_script_block(call)
-                  )
-                )
-              }).flatten().collect(),
-            globalid: self.next_global_id(),
-            // Cards are 350 wide, so this leaves a gap of 50 between them
-            x: (5000 + index * 400).to_string(),
-            y: "5000".to_string(),
-            width: "350".to_string(),
-          }
-        )
-      },
+            }),
+          ],
+          variable_overrides: parameters
+            .into_iter()
+            .map(|param| json::FunctionParameter { value: param.name })
+            .collect(),
+          actions: body
+            .into_iter()
+            .map(|statement| {
+              let content = statement.content.into_iter();
+              let depedencies = statement.dependencies.into_iter();
+              // Put dependency calls before content, since dependencies should execute first
+              depedencies
+                .map(|call| self.generate_script_block(call))
+                .chain(content.map(|call| self.generate_script_block(call)))
+            })
+            .flatten()
+            .collect(),
+          globalid: self.next_global_id(),
+          // Cards are 350 wide, so this leaves a gap of 50 between them
+          x: (5000 + index * 400).to_string(),
+          y: "5000".to_string(),
+          width: "350".to_string(),
+        })
+      }
       Item::Event { name, body } => {
-        json::CodeCard::Event(
-          json::Event {
-            id: todo!(),
-            text: vec![], // TODO
-            actions: vec![], // TODO
-            ..Default::default()
-          }
-        );
+        json::CodeCard::Event(json::Event {
+          id: todo!(),
+          text: vec![],    // TODO
+          actions: vec![], // TODO
+          ..Default::default()
+        });
         todo!()
       }
     }
@@ -99,34 +107,49 @@ impl CWBlockScriptGenerator {
 
   pub fn generate_script_block(&self, call: Call) -> json::Action {
     match call {
-      Call::CWScriptBlockCall { block_id, arguments, return_var, dependencies } => {
+      Call::CWScriptBlockCall {
+        block_id,
+        arguments,
+        return_var,
+        dependencies,
+      } => {
         json::Action {
-          text: arguments.into_iter().enumerate().map(|(index, arg)|
-            self.generate_block_argument(arg, schema::input_at(&block_id.id, index))
-          ).chain(
-            // Return variable are provided to CatWeb as the last parameter of the script block
-            // So we append it to the end of the arguments list if it's Some
-            //
-            // Chain return_var as the last element if it's Some
-            (|| -> Vec<json::TextFieldValue> {
-              if let Some(return_var) = return_var {
-                // Return a vector with the return_var as the only element if return_var is Some
-                vec![json::TextFieldValue::Parameter( json::Parameter {
-                  value: Some(return_var.name),
-                  t: "string".to_string(), // TODO: Check if "string" is the correct value for key "t"
-                  ..Default::default()     // TODO: Check if key "l" are crucial for import
-                })]
-              } else {
-                // Else return_var is None, return empty vec
-                vec![]
-              }
-            })()
-          ).collect(),
+          text: arguments
+            .into_iter()
+            .enumerate()
+            .map(|(index, arg)| {
+              self.generate_block_argument(arg, schema::input_at(&block_id.id, index))
+            })
+            .chain(
+              // Return variable are provided to CatWeb as the last parameter of the script block
+              // So we append it to the end of the arguments list if it's Some
+              //
+              // Chain return_var as the last element if it's Some
+              (|| -> Vec<json::TextFieldValue> {
+                if let Some(return_var) = return_var {
+                  // Return a vector with the return_var as the only element if return_var is Some
+                  vec![json::TextFieldValue::Parameter(json::Parameter {
+                    value: Some(return_var.name),
+                    t: "string".to_string(), // TODO: Check if "string" is the correct value for key "t"
+                    ..Default::default()     // TODO: Check if key "l" are crucial for import
+                  })]
+                } else {
+                  // Else return_var is None, return empty vec
+                  vec![]
+                }
+              })(),
+            )
+            .collect(),
           id: block_id.id,
           globalid: self.next_global_id(),
         }
-      },
-      Call::FunctionCall { dependencies, function_name, arguments, return_var } => {
+      }
+      Call::FunctionCall {
+        dependencies,
+        function_name,
+        arguments,
+        return_var,
+      } => {
         // TODO: Replace with in-language implementation of call with inlining and export-as and to be put in symbol table for compiler to find, instead of hardcoding the implementation
 
         // Layout follows FUNC_RUN in src/lib/gen/schema.json
@@ -134,18 +157,21 @@ impl CWBlockScriptGenerator {
           id: "132".to_string(),
           text: vec![
             json::TextFieldValue::PlainText("Run function".to_string()),
-            json::TextFieldValue::Parameter( json::Parameter {
+            json::TextFieldValue::Parameter(json::Parameter {
               value: Some(function_name.name),
               t: "string".to_string(),
               l: Some("function".to_string()),
               ..Default::default()
             }),
-            json::TextFieldValue::Tuple( json::Tuple {
-              value: arguments.into_iter().map(|arg| self.generate_argument(arg, Some("any"))).collect(),
+            json::TextFieldValue::Tuple(json::Tuple {
+              value: arguments
+                .into_iter()
+                .map(|arg| self.generate_argument(arg, Some("any")))
+                .collect(),
               t: "tuple".to_string(),
             }),
             json::TextFieldValue::PlainText("→".to_string()),
-            json::TextFieldValue::Parameter( json::Parameter {
+            json::TextFieldValue::Parameter(json::Parameter {
               value: return_var.map(|var| var.name),
               t: "string".to_string(),
               l: Some("variable?".to_string()),
@@ -154,12 +180,16 @@ impl CWBlockScriptGenerator {
           ],
           globalid: self.next_global_id(),
         }
-      },
+      }
     }
   }
 
   /// Generate an argument of a raw block call, using the type and label of the slot it fills.
-  fn generate_block_argument(&self, argument: Argument, input: Option<&schema::Input>) -> json::TextFieldValue {
+  fn generate_block_argument(
+    &self,
+    argument: Argument,
+    input: Option<&schema::Input>,
+  ) -> json::TextFieldValue {
     let mut parameter = match self.generate_argument(argument, None) {
       json::TextFieldValue::Parameter(parameter) => parameter,
       text => return text,
@@ -197,7 +227,7 @@ impl CWBlockScriptGenerator {
       Argument::Object { globalid } => (globalid, "object"),
       Argument::RawString(rstr) => return json::TextFieldValue::PlainText(rstr),
     };
-    json::TextFieldValue::Parameter( json::Parameter {
+    json::TextFieldValue::Parameter(json::Parameter {
       value: Some(value),
       t: t.to_string(),
       l: label.map(str::to_string),

@@ -44,10 +44,10 @@ struct ModuleImport {
   identifiers: Vec<String>,
 }
 
-/// Compiler module: 
-/// 
-/// Transforms the parsed syntax tree into an intermediate representation (IR) suitable for code generation. 
-/// 
+/// Compiler module:
+///
+/// Transforms the parsed syntax tree into an intermediate representation (IR) suitable for code generation.
+///
 /// This includes tasks such as:
 /// - Expanding expressions and statements into CatWeb equivalent structures (calls/ control flow structures)
 /// - Inlining functions marked with the `inline` attribute
@@ -89,7 +89,10 @@ impl Compiler {
 
   /// Compile a program read from a file, which its imports are relative to.
   pub fn new_for_file(syntax_tree: parser::Program, path: &Path) -> Self {
-    let base_dir = path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+    let base_dir = path
+      .parent()
+      .unwrap_or_else(|| Path::new("."))
+      .to_path_buf();
     let mut compiler = Self::new_with_base_dir(syntax_tree, base_dir);
     compiler.source_path = Some(Self::canonical_path(path));
     compiler
@@ -120,7 +123,11 @@ impl Compiler {
   }
 
   // FIXME: Implement function inlining
-  fn compile_function(&mut self, name: String, function: &Function) -> Result<codegen::Item, anyhow::Error> {
+  fn compile_function(
+    &mut self,
+    name: String,
+    function: &Function,
+  ) -> Result<codegen::Item, anyhow::Error> {
     let func = &function.declaration;
     let function_scope = self.symbol_table.enter_scope(function.module_scope);
     self.scope_stack.push(function_scope);
@@ -133,21 +140,31 @@ impl Compiler {
             .symbol_table
             .add_symbol(self.current_scope(), iden, SymbolType::Variable)
             .with_context(|| format!("In function `{}`", func.name))?;
-          parameters.push(codegen::Variable { name: symbol.unique_name });
+          parameters.push(codegen::Variable {
+            name: symbol.unique_name,
+          });
         }
-        _ => anyhow::bail!("Parameters of function `{}` must be names, found {:?}", func.name, param),
+        _ => anyhow::bail!(
+          "Parameters of function `{}` must be names, found {:?}",
+          func.name,
+          param
+        ),
       }
     }
 
     let mut body = Vec::with_capacity(func.body.len());
     for stmt in &func.body {
       body.push(
-        self.compile_statement(stmt)
-          .with_context(|| format!("In function `{}`", func.name))?
+        self
+          .compile_statement(stmt)
+          .with_context(|| format!("In function `{}`", func.name))?,
       );
     }
 
-    self.scope_stack.pop().expect("Function scope should be on stack");
+    self
+      .scope_stack
+      .pop()
+      .expect("Function scope should be on stack");
 
     Ok(codegen::Item::FunctionDeclaration {
       name,
@@ -156,14 +173,15 @@ impl Compiler {
     })
   }
 
-  fn compile_statement(self: &mut Compiler, stmt: &parser::Statement) -> Result<codegen::Statement, anyhow::Error> {
+  fn compile_statement(
+    self: &mut Compiler,
+    stmt: &parser::Statement,
+  ) -> Result<codegen::Statement, anyhow::Error> {
     match stmt {
-      parser::Statement::Expression { expr } => {
-        Ok(codegen::Statement {
-          dependencies: self.compile_expression(expr)?.dependencies,
-          content: Vec::new(),
-        })
-      },
+      parser::Statement::Expression { expr } => Ok(codegen::Statement {
+        dependencies: self.compile_expression(expr)?.dependencies,
+        content: Vec::new(),
+      }),
       // TODO: Implement assignment statement compilation
       parser::Statement::Assignment { .. } => anyhow::bail!("Assignments are not supported yet"),
     }
@@ -174,7 +192,13 @@ impl Compiler {
     let mut modules = Vec::new();
     let program = self.syntax_tree.clone();
     let root_scope = self.symbol_table.root_scope();
-    self.add_module(&mut modules, self.source_path.clone(), program, &self.base_dir.clone(), root_scope)?;
+    self.add_module(
+      &mut modules,
+      self.source_path.clone(),
+      program,
+      &self.base_dir.clone(),
+      root_scope,
+    )?;
 
     let mut imported = Vec::new();
     for import in &modules[0].imports {
@@ -187,21 +211,29 @@ impl Compiler {
       }
       for import in &module.imports {
         for index in self.select_functions(&modules[import.module], &import.identifiers)? {
-          self.declare_function(module.scope, index)
+          self
+            .declare_function(module.scope, index)
             .with_context(|| format!("Failed to import `{}`", self.functions[index].name))?;
         }
       }
     }
 
     // Used first, so that they get to keep their names
-    for index in imported.into_iter().chain(modules[0].functions.iter().copied()) {
+    for index in imported
+      .into_iter()
+      .chain(modules[0].functions.iter().copied())
+    {
       self.use_function(index);
     }
     Ok(())
   }
 
   /// Make a function callable from a module. Declaring the same function again does nothing.
-  fn declare_function(&mut self, scope: symbol_table::ScopeId, index: usize) -> Result<(), anyhow::Error> {
+  fn declare_function(
+    &mut self,
+    scope: symbol_table::ScopeId,
+    index: usize,
+  ) -> Result<(), anyhow::Error> {
     let name = &self.functions[index].name;
     let symbol_type = SymbolType::Function { index };
     let already_declared = self
@@ -220,9 +252,15 @@ impl Compiler {
       return unique_name.clone();
     }
 
-    let Function { name, module_scope, .. } = &self.functions[index];
+    let Function {
+      name, module_scope, ..
+    } = &self.functions[index];
     let mut unique_name = name.clone();
-    while self.functions.iter().any(|function| function.unique_name.as_ref() == Some(&unique_name)) {
+    while self
+      .functions
+      .iter()
+      .any(|function| function.unique_name.as_ref() == Some(&unique_name))
+    {
       unique_name = format!("{}__m{}", unique_name, module_scope.0);
     }
     self.functions[index].unique_name = Some(unique_name.clone());
@@ -244,15 +282,23 @@ impl Compiler {
   }
 
   /// Load a module and everything it imports, unless that was done already. Returns the module's index.
-  fn load_module(&mut self, modules: &mut Vec<Module>, path: &Path) -> Result<usize, anyhow::Error> {
+  fn load_module(
+    &mut self,
+    modules: &mut Vec<Module>,
+    path: &Path,
+  ) -> Result<usize, anyhow::Error> {
     let canonical = Self::canonical_path(path);
-    if let Some(index) = modules.iter().position(|module| module.path.as_ref() == Some(&canonical)) {
+    if let Some(index) = modules
+      .iter()
+      .position(|module| module.path.as_ref() == Some(&canonical))
+    {
       return Ok(index);
     }
 
     let input = std::fs::read_to_string(path)
       .with_context(|| format!("Failed to read module {}", path.display()))?;
-    let program = parser::Parser::new().parse_program_from_str(&input)
+    let program = parser::Parser::new()
+      .parse_program_from_str(&input)
       .with_context(|| format!("Failed to parse module {}", path.display()))?;
 
     let base_dir = path
@@ -277,8 +323,8 @@ impl Compiler {
       match item {
         parser::Item::Attribute(parser::Attribute::ExportAs(name)) => {
           export_as.get_or_insert(name);
-        },
-        parser::Item::Attribute(parser::Attribute::Inline) => {},
+        }
+        parser::Item::Attribute(parser::Attribute::Inline) => {}
         parser::Item::FunctionDeclaration(declaration) => {
           let name = export_as.take().unwrap_or_else(|| declaration.name.clone());
           functions.push(self.functions.len());
@@ -288,13 +334,18 @@ impl Compiler {
             module_scope: scope,
             declaration,
           });
-        },
+        }
       }
     }
 
     // Added before its imports are loaded, so that modules can import each other
     let index = modules.len();
-    modules.push(Module { path, scope, functions, imports: Vec::new() });
+    modules.push(Module {
+      path,
+      scope,
+      functions,
+      imports: Vec::new(),
+    });
 
     for import_stmt in program.import_statements {
       let import_path = self.resolve_import_path(base_dir, &import_stmt.path);
@@ -302,7 +353,10 @@ impl Compiler {
         self.import_site_objects(scope, &import_path, &import_stmt.identifiers)?;
       } else {
         let module = self.load_module(modules, &import_path)?;
-        modules[index].imports.push(ModuleImport { module, identifiers: import_stmt.identifiers });
+        modules[index].imports.push(ModuleImport {
+          module,
+          identifiers: import_stmt.identifiers,
+        });
       }
     }
 
@@ -310,16 +364,28 @@ impl Compiler {
   }
 
   /// Find the functions an import asks for, in the order the module declares them.
-  fn select_functions(&self, module: &Module, identifiers: &[String]) -> Result<Vec<usize>, anyhow::Error> {
+  fn select_functions(
+    &self,
+    module: &Module,
+    identifiers: &[String],
+  ) -> Result<Vec<usize>, anyhow::Error> {
     if identifiers.is_empty() {
       return Ok(module.functions.clone());
     }
 
-    let selected: Vec<usize> = module.functions.iter().copied()
+    let selected: Vec<usize> = module
+      .functions
+      .iter()
+      .copied()
       .filter(|&index| identifiers.contains(&self.functions[index].name))
       .collect();
-    let missing: Vec<&str> = identifiers.iter()
-      .filter(|name| !selected.iter().any(|&index| self.functions[index].name == **name))
+    let missing: Vec<&str> = identifiers
+      .iter()
+      .filter(|name| {
+        !selected
+          .iter()
+          .any(|&index| self.functions[index].name == **name)
+      })
       .map(String::as_str)
       .collect();
     if !missing.is_empty() {
@@ -336,7 +402,10 @@ impl Compiler {
     identifiers: &[String],
   ) -> Result<(), anyhow::Error> {
     if identifiers.is_empty() {
-      return Err(anyhow::anyhow!("Site import from {} must name at least one UI object", path.display()));
+      return Err(anyhow::anyhow!(
+        "Site import from {} must name at least one UI object",
+        path.display()
+      ));
     }
 
     let input = std::fs::read_to_string(path)
@@ -348,7 +417,9 @@ impl Compiler {
       let globalid = site
         .find_globalid(name)
         .with_context(|| format!("Failed to import from site {}", path.display()))?;
-      let symbol_type = SymbolType::UIObject { globalid: globalid.to_string() };
+      let symbol_type = SymbolType::UIObject {
+        globalid: globalid.to_string(),
+      };
 
       // The same UI object may be imported twice
       let already_imported = self
@@ -363,56 +434,72 @@ impl Compiler {
     Ok(())
   }
 
-  fn compile_expression(self: &mut Compiler, expr: &parser::Expression) -> Result<codegen::Expression, anyhow::Error> {
+  fn compile_expression(
+    self: &mut Compiler,
+    expr: &parser::Expression,
+  ) -> Result<codegen::Expression, anyhow::Error> {
     // Compile the expression based on it's type
     match expr {
-      parser::Expression::Literal (literal) => {
+      parser::Expression::Literal(literal) => {
         if let parser::Literal::String(text) = literal {
           self.check_function_name_in_text(text)?;
         }
 
         let content = match literal {
-          parser::Literal::Bool(bool) 
-          => codegen::Argument::Literal(
-            codegen::Literal { value: bool.to_string() }
-          ),
+          parser::Literal::Bool(bool) => codegen::Argument::Literal(codegen::Literal {
+            value: bool.to_string(),
+          }),
           parser::Literal::Float(inner_string)
           | parser::Literal::Integer(inner_string)
-          | parser::Literal::String(inner_string)
-          => codegen::Argument::Literal(
-            codegen::Literal { value: inner_string.to_owned() }
-          ),
-          parser::Literal::RawString(inner_string) => codegen::Argument::RawString(inner_string.to_owned()),
+          | parser::Literal::String(inner_string) => codegen::Argument::Literal(codegen::Literal {
+            value: inner_string.to_owned(),
+          }),
+          parser::Literal::RawString(inner_string) => {
+            codegen::Argument::RawString(inner_string.to_owned())
+          }
         };
         Ok(codegen::Expression {
           dependencies: Vec::new(),
           content: Some(content),
         })
-      },
-      parser::Expression::Identifier (name) => {
+      }
+      parser::Expression::Identifier(name) => {
         // TODO: Lookup identifier in symbol table
         let symbol = self
           .symbol_table
           .resolve(self.current_scope(), name)
           .ok_or_else(|| anyhow::anyhow!("Undefined identifier `{}`", name))?;
         let content = match &symbol.symbol_type {
-          SymbolType::UIObject { globalid } => codegen::Argument::Object { globalid: globalid.clone() },
-          SymbolType::Function { .. } => anyhow::bail!("Function `{}` can't be used as a value, write its name as a string instead", name),
-          _ => codegen::Argument::Identifier(codegen::Variable { name: symbol.unique_name.clone() }),
+          SymbolType::UIObject { globalid } => codegen::Argument::Object {
+            globalid: globalid.clone(),
+          },
+          SymbolType::Function { .. } => anyhow::bail!(
+            "Function `{}` can't be used as a value, write its name as a string instead",
+            name
+          ),
+          _ => codegen::Argument::Identifier(codegen::Variable {
+            name: symbol.unique_name.clone(),
+          }),
         };
-        Ok(codegen::Expression { 
+        Ok(codegen::Expression {
           dependencies: Vec::new(),
           content: Some(content),
         })
-      },
-      parser::Expression::CWScriptBlockID (block_id) => {
-        anyhow::bail!("Block ID `#{}` can only be called, not used as a value", block_id)
+      }
+      parser::Expression::CWScriptBlockID(block_id) => {
+        anyhow::bail!(
+          "Block ID `#{}` can only be called, not used as a value",
+          block_id
+        )
         // codegen::Expression {
         //   dependencies: Vec::new(),
         //   content: Some(codegen::CWScriptBlockID{ id: block_id.clone() }),
         // }
-      },
-      parser::Expression::Call { function, arguments } => self.compile_call(function, arguments),
+      }
+      parser::Expression::Call {
+        function,
+        arguments,
+      } => self.compile_call(function, arguments),
       parser::Expression::BinOperation { lhs, op, rhs } => {
         // FIXME: Wrong implementation: Binary operations are not compiled with primitive calls
         // TODO: Operator overloading?
@@ -423,19 +510,22 @@ impl Compiler {
         let rhs_as_arg = rhs_compiled.content.ok_or_else(Self::no_value_error)?;
         let arguments = vec![
           // FIXME: Wrong implementation: Calculation of expressions should be standalone dependencies as well
-          lhs_as_arg,
-          rhs_as_arg,
+          lhs_as_arg, rhs_as_arg,
         ];
         Self::check_function_arguments(&arguments)?;
         let function_name = Self::map_bin_op(op)?;
-        let function_name = self.use_function_named(&function_name)
-          .with_context(|| format!("The {:?} operator needs `{}` from math.lxs", op, function_name))?;
+        let function_name = self.use_function_named(&function_name).with_context(|| {
+          format!(
+            "The {:?} operator needs `{}` from math.lxs",
+            op, function_name
+          )
+        })?;
         // Generate the call
         let call = codegen::Call::FunctionCall {
-          dependencies: vec![
-            lhs_compiled.dependencies,
-            rhs_compiled.dependencies,
-          ].into_iter().flatten().collect(),
+          dependencies: vec![lhs_compiled.dependencies, rhs_compiled.dependencies]
+            .into_iter()
+            .flatten()
+            .collect(),
           function_name,
           arguments,
           return_var: None, // FIXME: Match return variable
@@ -447,16 +537,23 @@ impl Compiler {
           // FIXME: Binary operations compilation unimplemented, calculated contents are not passed as variable
           content: None, // FIXME: Match return variable
         })
-      },
-      
+      }
+
       // TODO: Implement unary operation compilation
-      parser::Expression::UnaryOperation { .. } => anyhow::bail!("Unary operators are not supported yet"),
+      parser::Expression::UnaryOperation { .. } => {
+        anyhow::bail!("Unary operators are not supported yet")
+      }
     }
   }
 
-  pub fn compile_call(&mut self, function: &parser::Expression, arguments: &Vec<parser::Expression>) -> Result<codegen::Expression, anyhow::Error> {
+  pub fn compile_call(
+    &mut self,
+    function: &parser::Expression,
+    arguments: &Vec<parser::Expression>,
+  ) -> Result<codegen::Expression, anyhow::Error> {
     // Compile arguments of the call first
-    let (dependencies, arguments): (Vec<Vec<codegen::Call>>, Vec<codegen::Argument>) = arguments.iter()
+    let (dependencies, arguments): (Vec<Vec<codegen::Call>>, Vec<codegen::Argument>) = arguments
+      .iter()
       .enumerate()
       .map(|(index, arg)| {
         if let Some(name) = self.compile_function_slot(function, index, arg) {
@@ -464,54 +561,54 @@ impl Compiler {
         }
         let dep_expr = self.compile_expression(arg)?;
         let dep_var = dep_expr.content.ok_or_else(Self::no_value_error)?;
-        Ok((
-          dep_expr.dependencies, 
-          dep_var
-        ))
+        Ok((dep_expr.dependencies, dep_var))
       })
       .collect::<Result<Vec<_>, anyhow::Error>>()?
       .into_iter()
       .unzip();
-    
+
     // Match cases based on type of the function call
     match &*function {
       // Normal function calls
-    // FIXME: Handle function inlining
+      // FIXME: Handle function inlining
       parser::Expression::Identifier(iden) => {
         let function_name = self.use_function_named(iden)?;
         Self::check_function_arguments(&arguments)?;
         Ok(codegen::Expression {
-          dependencies: vec![
-            codegen::Call::FunctionCall {
-              dependencies: dependencies.into_iter().flatten().collect(),
-              function_name,
-              arguments: arguments,
-              // FIXME: Return variable handling
-              return_var: None,
-            }
-          ],
+          dependencies: vec![codegen::Call::FunctionCall {
+            dependencies: dependencies.into_iter().flatten().collect(),
+            function_name,
+            arguments: arguments,
+            // FIXME: Return variable handling
+            return_var: None,
+          }],
           // FIXME: Return values from function calls is not implemented yet
-          content: None
+          content: None,
         })
-      },
+      }
 
       // Function call by block id (raw calls)
       parser::Expression::CWScriptBlockID(action_id) => {
         Ok(codegen::Expression {
-          dependencies: vec![
-            codegen::Call::CWScriptBlockCall {
-              dependencies: dependencies.into_iter().flatten().collect(),
-              block_id: codegen::CWScriptBlockID { id: action_id.to_owned() },
-              arguments: arguments,
-              return_var: None,
-            }
-          ], 
+          dependencies: vec![codegen::Call::CWScriptBlockCall {
+            dependencies: dependencies.into_iter().flatten().collect(),
+            block_id: codegen::CWScriptBlockID {
+              id: action_id.to_owned(),
+            },
+            arguments: arguments,
+            return_var: None,
+          }],
           // FIXME: Return values from raw calls not implemented yet
-          content: None
+          content: None,
         })
-      },
-      parser::Expression::Call { .. } => anyhow::bail!("Calling the result of a call is not supported yet"),
-      others => anyhow::bail!("Only functions and block IDs can be called, found {:?}", others),
+      }
+      parser::Expression::Call { .. } => {
+        anyhow::bail!("Calling the result of a call is not supported yet")
+      }
+      others => anyhow::bail!(
+        "Only functions and block IDs can be called, found {:?}",
+        others
+      ),
     }
   }
 
@@ -524,7 +621,9 @@ impl Compiler {
     let SymbolType::Function { index } = symbol.symbol_type else {
       anyhow::bail!("`{}` is not a function", name);
     };
-    Ok(codegen::Variable { name: self.use_function(index) })
+    Ok(codegen::Variable {
+      name: self.use_function(index),
+    })
   }
 
   /// Compile a string in a slot where a block expects a function's name, like in
@@ -535,20 +634,26 @@ impl Compiler {
     index: usize,
     argument: &parser::Expression,
   ) -> Option<codegen::Argument> {
-    let parser::Expression::CWScriptBlockID(block_id) = block else { return None };
+    let parser::Expression::CWScriptBlockID(block_id) = block else {
+      return None;
+    };
     if !codegen::schema::input_at(block_id, index)?.is_function_name() {
       return None;
     }
-    let parser::Expression::Literal(literal) = argument else { return None };
+    let parser::Expression::Literal(literal) = argument else {
+      return None;
+    };
     match literal {
       parser::Literal::String(name) => {
         let function = self.find_function_by_text(name)?;
-        Some(codegen::Argument::Literal(codegen::Literal { value: self.use_function(function) }))
-      },
+        Some(codegen::Argument::Literal(codegen::Literal {
+          value: self.use_function(function),
+        }))
+      }
       parser::Literal::RawString(name) => {
         let function = self.find_function_by_text(name)?;
         Some(codegen::Argument::RawString(self.use_function(function)))
-      },
+      }
       _ => None,
     }
   }
@@ -561,7 +666,8 @@ impl Compiler {
       if unique_name != text {
         anyhow::bail!(
           "\"{}\" may refer to the function `{}`, but another file has a function with that name too. Rename one of them",
-          text, text
+          text,
+          text
         );
       }
     }
@@ -572,14 +678,21 @@ impl Compiler {
   fn find_function_by_text(&self, text: &str) -> Option<usize> {
     let scope = self.current_scope();
     let module_scope = self.symbol_table.parent(scope).unwrap_or(scope);
-    match self.symbol_table.find_in_scope(module_scope, text)?.symbol_type {
+    match self
+      .symbol_table
+      .find_in_scope(module_scope, text)?
+      .symbol_type
+    {
       SymbolType::Function { index } => Some(index),
       _ => None,
     }
   }
 
   fn current_scope(&self) -> symbol_table::ScopeId {
-    *self.scope_stack.last().expect("Scope stack should not be empty")
+    *self
+      .scope_stack
+      .last()
+      .expect("Scope stack should not be empty")
   }
 
   /// Reject arguments that can only be passed to raw block calls.
@@ -587,9 +700,15 @@ impl Compiler {
     for argument in arguments {
       match argument {
         // FIXME: Find out how CatWeb encodes UI objects inside argument tuples
-        codegen::Argument::Object { .. } => anyhow::bail!("Passing UI objects to functions is not supported yet, use them in a block call like `#8(...)` instead"),
-        codegen::Argument::RawString(text) => anyhow::bail!("Raw string `#\"{}\"` can only be used in block calls, use \"{}\" instead", text, text),
-        codegen::Argument::Literal(_) | codegen::Argument::Identifier(_) => {},
+        codegen::Argument::Object { .. } => anyhow::bail!(
+          "Passing UI objects to functions is not supported yet, use them in a block call like `#8(...)` instead"
+        ),
+        codegen::Argument::RawString(text) => anyhow::bail!(
+          "Raw string `#\"{}\"` can only be used in block calls, use \"{}\" instead",
+          text,
+          text
+        ),
+        codegen::Argument::Literal(_) | codegen::Argument::Identifier(_) => {}
       }
     }
     Ok(())
@@ -597,7 +716,9 @@ impl Compiler {
 
   // FIXME: Remove once calls and binary operations have return values
   fn no_value_error() -> anyhow::Error {
-    anyhow::anyhow!("Using the result of a call or binary operation as a value is not supported yet")
+    anyhow::anyhow!(
+      "Using the result of a call or binary operation as a value is not supported yet"
+    )
   }
 
   /// Returns call signature string for given binary operator
@@ -613,7 +734,7 @@ impl Compiler {
       op_rest => anyhow::bail!("Operator {:?} is not supported here", op_rest),
     })
   }
-  
+
   /// Moves all the function declarations to the top of the main block
   pub fn hoist_items(&mut self) {
     let mut hoisted_items: Vec<parser::Item> = Vec::new();
@@ -630,10 +751,13 @@ impl Compiler {
     self.syntax_tree.main_block = hoisted_items;
     self.syntax_tree.main_block.extend(other_items);
   }
-  
+
   /// Generate CatWeb calls
-  pub fn generate_catweb_sync_call(name: codegen::Variable, argument: Vec<codegen::Argument>) -> codegen::Call {
-    codegen::Call::CWScriptBlockCall { 
+  pub fn generate_catweb_sync_call(
+    name: codegen::Variable,
+    argument: Vec<codegen::Argument>,
+  ) -> codegen::Call {
+    codegen::Call::CWScriptBlockCall {
       dependencies: Vec::new(),
       block_id: codegen::CWScriptBlockID { id: "".to_string() }, // FIXME: Change ActionBlockID to the correct block ID
       arguments: argument,

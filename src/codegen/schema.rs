@@ -46,7 +46,11 @@ impl Input {
 static BLOCKS: LazyLock<HashMap<String, Vec<Slot>>> = LazyLock::new(|| {
   let schema: Schema = serde_json::from_str(include_str!("../lib/gen/schema.json"))
     .expect("The bundled block schema should be valid");
-  schema.actions.into_values().map(|block| (block.id, block.text)).collect()
+  schema
+    .actions
+    .into_values()
+    .map(|block| (block.id, block.text))
+    .collect()
 });
 
 /// Return the input slot at `index` in the text of an action block.

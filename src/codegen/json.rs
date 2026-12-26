@@ -1,4 +1,3 @@
-
 use serde::{Deserialize, Serialize};
 use serde_json;
 
@@ -8,38 +7,37 @@ pub struct Script {
   pub globalid: String,
   pub alias: String,
   pub class: String,
-  pub content: Vec<CodeCard>
+  pub content: Vec<CodeCard>,
 }
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Wrapper {
-  Script(Vec<Script>)
+  Script(Vec<Script>),
 }
 
-
 /// In CatWeb, a "code card" is a rectangle block that you can write code in.
-/// 
+///
 /// Which are either function declarations or event handlers.
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CodeCard {
   FunctionDeclaration(FunctionDeclaration),
-  Event(Event)
+  Event(Event),
 }
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize, Default)]
 pub struct FunctionDeclaration {
-    pub globalid: String,
-    /// Position and width of the card in the CatWeb editor
-    pub x: String,
-    pub y: String,
-    pub width: String,
-    pub variable_overrides: Vec<FunctionParameter>,
-    pub id: String,
-    pub text: Vec<TextFieldValue>,
-    pub actions: Vec<Action>,
-  }
+  pub globalid: String,
+  /// Position and width of the card in the CatWeb editor
+  pub x: String,
+  pub y: String,
+  pub width: String,
+  pub variable_overrides: Vec<FunctionParameter>,
+  pub id: String,
+  pub text: Vec<TextFieldValue>,
+  pub actions: Vec<Action>,
+}
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize, Default)]
 pub struct Event {
