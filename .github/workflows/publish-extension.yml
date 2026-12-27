@@ -1,0 +1,64 @@
+name: Publish extension
+
+on:
+  push:
+    branches: [master]
+    paths: [vscode-ext/**]
+  # For trying again after a failure
+  workflow_dispatch:
+
+# Two runs at once could pick the same version
+concurrency:
+  group: publish-extension
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Signs in to the Marketplace, which trusts this workflow by its file name
+      id-token: write
+    env:
+      EXTENSION: Pickaxe828.lynxscript
+    defaults:
+      run:
+        working-directory: vscode-ext
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Running an old run again shouldn't publish old code as the newest version
+          ref: master
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      # The Marketplace takes every version only once. Use the one in package.json if it's new,
+      # or else the patch version after the latest published one.
+      - name: Choose the version
+        run: |
+          current=$(jq -er .version package.json)
+          published=$(npx vsce show "$EXTENSION" --json | jq -er '.versions[0].version')
+          newest=$(printf '%s\n' "$current" "$published" | sort -V | tail -n 1)
+          if [ "$current" != "$published" ] && [ "$newest" = "$current" ]; then
+            version=$current
+          else
+            version=${published%.*}.$((${published##*.} + 1))
+          fi
+          echo "Published: $published, publishing: $version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      # Also checks the types
+      - run: npx vsce publish "$VERSION" --oidc --no-git-tag-version --no-update-package-json
+      # New versions take a few minutes to show up and to be validated, which sets their flags to 1.
+      # The next run has to see this one to choose its own.
+      - name: Wait until the version is available
+        run: |
+          for _ in {1..60}; do
+            if npx vsce show "$EXTENSION" --json |
+              jq -e --arg version "$VERSION" 'any(.versions[]; .version == $version and .flags == 1)' > /dev/null; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$VERSION is still not on the Marketplace"
+          exit 1

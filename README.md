@@ -136,6 +136,8 @@ npm run package # Makes a .vsix file, which you can install in VS Code
 ```
 To try changes, open the `vscode-ext` folder in VS Code and press F5. The extension uses the `lync` on your `PATH`, unless you set `lynxscript.lyncPath` to another one like `target/debug/lync`, as an absolute path.
 
+Changes to `vscode-ext` are published to the [Marketplace](https://marketplace.visualstudio.com/items?itemName=Pickaxe828.lynxscript) when they reach `master`. The patch version goes up by itself. List notable changes under Unreleased in the changelog. For a bigger release, raise `version` in `package.json` and move them to a section for it.
+
 ## License
 This project is licensed under the [MIT License](LICENSE)
 

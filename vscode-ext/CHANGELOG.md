@@ -5,7 +5,12 @@ All notable changes to the "lynxscript" extension will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+Every change is published right away as a patch version. These versions have no section of their own:
+their changes are listed under Unreleased until the next bigger release.
+
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-27
 
 ### Added
 - Highlighting for `on` blocks
