@@ -22,7 +22,7 @@ function write_to_console(arg) {
 ### Using UI objects from a site
 Give the UI object an alias in CatWeb, export the site as JSON, then import the object by its alias:
 ```js
-import { title } site from "./site.json";
+import site { title } from "./site.json";
 
 function hide_title() {
   #8(#"Make", title, #"invisible");
@@ -33,7 +33,7 @@ The alias must be a valid LynxScript name (it can't start with a digit) and uniq
 ### Handling events
 Code in an `on` block runs when its event happens:
 ```js
-import { TestButton } site from "./site.json";
+import site { TestButton } from "./site.json";
 
 on loaded { show("Welcome!"); }
 

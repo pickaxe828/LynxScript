@@ -131,7 +131,7 @@ mod lsp_tests {
 
   #[test]
   fn test_compiler_errors_are_at_their_cause() {
-    let text = r#"import { title, nope } site from "./site.json";
+    let text = r#"import site { title, nope } from "./site.json";
 import { one, missing } from "./modules/a.lxs";
 
 function f(a, a, 1) {
@@ -153,7 +153,7 @@ on key("1").pressed { }
     assert_eq!(
       diagnostics(text),
       [
-        "0:16-0:20 error: Failed to import from site FIXTURES/./site.json: No UI object with alias \"nope\"",
+        "0:21-0:25 error: Failed to import from site FIXTURES/./site.json: No UI object with alias \"nope\"",
         "13:9-13:10 error: `f` is already defined",
         "1:14-1:21 error: Missing imports: missing",
         "14:9-14:16 error: Unknown event `clicked`, expected `pressed`, `rightClicked`, `mouseEntered`, `mouseLeft`, `mouseDown`, `mouseUp`, `changed`, `submitted` or `bought`",
@@ -187,7 +187,7 @@ on key("1").pressed { }
     // They may be in the part with the error
     for broken in [
       "import { g } from \"./nope.lxs\";",
-      "import { title } site from ;",
+      "import site { title } from ;",
     ] {
       let errors = diagnostics(&format!("{broken}\n{undefined}"));
       assert_eq!(errors.len(), 1, "{errors:?}");
@@ -307,7 +307,7 @@ on key("1").pressed { }
   #[test]
   fn test_files_that_are_not_files_are_errors() {
     for path in ["/dev/zero", "", ".", "\\0", "./nope"] {
-      for import in ["{ a } site", "{ a }"] {
+      for import in ["site { a }", "{ a }"] {
         let errors = diagnostics(&format!("import {import} from \"{path}\";"));
         assert_eq!(errors.len(), 1, "{errors:?}");
       }
@@ -316,7 +316,7 @@ on key("1").pressed { }
 
   #[test]
   fn test_half_finished_code_does_not_panic() {
-    let text = r#"import { title, } site from "./site.json"; // c
+    let text = r#"import site { title, } from "./site.json"; // c
 import { one } from "./modules/a.lxs";
 #[export_as("ADD")] function f(a, b) { #0(#"L", -a + (b * 1.5), true).c; let x = "😀"; }
 on key("e").pressed(name) { f(name)(1); a = !b; one(f(())); #132("f", 1); }

@@ -81,7 +81,7 @@ mod compiler_tests {
   fn test_site_import_compiles_to_object_references() {
     let output = compile_with_fixtures(
       r#"
-    import { title, docs_link, nested } site from "./site.json";
+    import site { title, docs_link, nested } from "./site.json";
     function hide() {
       #8(#"Make", title, #"invisible");
       #8(#"Make", docs_link, #"invisible");
@@ -102,7 +102,7 @@ mod compiler_tests {
   fn test_parameter_shadows_site_import() {
     let output = compile_with_fixtures(
       r#"
-    import { title } site from "./site.json";
+    import site { title } from "./site.json";
     function log(title) { #0(#"Log", title); }"#,
     );
 
@@ -115,33 +115,33 @@ mod compiler_tests {
   fn test_same_site_object_can_be_imported_twice() {
     let mut compiler = compiler_with_fixtures(
       r#"
-    import { title } site from "./site.json";
-    import { title } site from "./site.json";"#,
+    import site { title } from "./site.json";
+    import site { title } from "./site.json";"#,
     );
     assert!(compiler.compile().is_ok());
   }
 
   #[test]
   fn test_site_import_errors() {
-    let missing = error(r#"import { button } site from "./site.json";"#);
+    let missing = error(r#"import site { button } from "./site.json";"#);
     assert!(
       missing.contains("No UI object with alias \"button\""),
       "{missing}"
     );
 
-    let duplicate = error(r#"import { row } site from "./site.json";"#);
+    let duplicate = error(r#"import site { row } from "./site.json";"#);
     assert!(
       duplicate.contains("Alias \"row\" is used by 2 UI objects"),
       "{duplicate}"
     );
 
-    let empty = error(r#"import { } site from "./site.json";"#);
+    let empty = error(r#"import site { } from "./site.json";"#);
     assert!(
       empty.contains("must name at least one UI object"),
       "{empty}"
     );
 
-    let no_file = error(r#"import { title } site from "./nope.json";"#);
+    let no_file = error(r#"import site { title } from "./nope.json";"#);
     assert!(no_file.contains("Failed to read site"), "{no_file}");
   }
 
@@ -230,7 +230,7 @@ mod compiler_tests {
       ("title();", "`title` is not a function"),
     ] {
       let input =
-        format!("import {{ title }} site from \"./site.json\"; function f(a) {{ {call} }}");
+        format!("import site {{ title }} from \"./site.json\"; function f(a) {{ {call} }}");
       let error = error(&input);
       assert!(error.contains(expected), "{call}: {error}");
     }
@@ -603,7 +603,7 @@ mod compiler_tests {
 
   /// Compile `on` blocks, returning the event cards.
   fn event_cards(input: &str) -> Vec<serde_json::Value> {
-    let input = format!("import {{ title }} site from \"./site.json\"; {input}");
+    let input = format!("import site {{ title }} from \"./site.json\"; {input}");
     compile_with_fixtures(&input)[0]["content"]
       .as_array()
       .unwrap()
@@ -740,7 +740,7 @@ mod compiler_tests {
 
   /// Compile code that should fail, returning the error.
   fn event_error(input: &str) -> String {
-    let input = format!("import {{ title }} site from \"./site.json\";\n{input}");
+    let input = format!("import site {{ title }} from \"./site.json\";\n{input}");
     error(&input)
   }
 
@@ -821,7 +821,7 @@ mod compiler_tests {
 
   #[test]
   fn test_ui_object_cannot_be_called_key() {
-    let error = error("import { key } site from \"./site.json\";");
+    let error = error("import site { key } from \"./site.json\";");
     assert!(error.contains("Rename the UI object in CatWeb"), "{error}");
   }
 

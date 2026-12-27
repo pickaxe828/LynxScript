@@ -12,7 +12,7 @@ SingleStatement = _{ SOI ~ Statement ~ EOI }
 
 ImportStatementList = { ImportStatement* }
 
-ImportStatement = { &Keyword ~ "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ &ContextualKeyword ~ "from" ~ string_literal ~ ";" }
+ImportStatement = { &Keyword ~ "import" ~ SiteKeyword? ~ "{" ~ IdentifierList ~ "}" ~ &ContextualKeyword ~ "from" ~ string_literal ~ ";" }
 IdentifierList = { (Identifier ~ ",")* ~ Identifier? }
 SiteKeyword = { &ContextualKeyword ~ "site" }
 

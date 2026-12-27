@@ -478,8 +478,7 @@ impl Recovery<'_> {
         "`{}` is a reserved word, so it can't be used as a name",
         self.text(index)
       );
-      let is_site = |index: usize| self.text(index - 1) == "}" && self.text(index) == "site";
-      if rule == Rule::SingleImport && (index + 1..piece.end).any(is_site) {
+      if rule == Rule::SingleImport && self.text(piece.start + 1) == "site" {
         message += ". Rename the UI object in CatWeb";
       }
       return SyntaxError {
