@@ -99,11 +99,7 @@ impl SymbolTable {
     };
 
     if self.find_in_scope(scope_id, name).is_some() {
-      return Err(anyhow!(
-        "Duplicate symbol in scope {:?}: {}",
-        scope_id,
-        name
-      ));
+      return Err(anyhow!("`{}` is already defined", name));
     }
 
     let scope = self

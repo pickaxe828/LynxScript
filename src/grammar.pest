@@ -3,6 +3,13 @@
 
 program = { SOI ~ ImportStatementList ~ TopLevelMainBlock ~ EOI }
 
+// Parts of a program on their own, for parsing the rest of a file that has a syntax error
+SingleImport = _{ SOI ~ ImportStatement ~ EOI }
+SingleAttribute = _{ SOI ~ Attribute ~ EOI }
+SingleFunctionHeader = _{ SOI ~ FunctionHeader ~ EOI }
+SingleEventHeader = _{ SOI ~ EventHeader ~ EOI }
+SingleStatement = _{ SOI ~ Statement ~ EOI }
+
 ImportStatementList = { ImportStatement* }
 
 ImportStatement = { &Keyword ~ "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ &ContextualKeyword ~ "from" ~ string_literal ~ ";" }
@@ -32,11 +39,11 @@ Item = _{ Attribute | FunctionDeclaration | EventHandler }
 
 Attribute = { "#[" ~ #attr_name = Identifier ~ ("(" ~ #attr_content = string_literal ~ ")")? ~ "]" }
 
-FunctionDeclaration = {
-  &Keyword ~ "function" ~ (Identifier) ~ "(" ~ (Expression)? ~ ")" ~ Block
-}
+FunctionDeclaration = { FunctionHeader ~ Block }
+FunctionHeader = _{ &Keyword ~ "function" ~ Identifier ~ "(" ~ Expression? ~ ")" }
 
-EventHandler = { &Keyword ~ "on" ~ Event ~ EventParameters? ~ Block }
+EventHandler = { EventHeader ~ Block }
+EventHeader = _{ &Keyword ~ "on" ~ Event ~ EventParameters? }
 // Looser than what is allowed, so that the parser can explain what's wrong
 Event = { Identifier ~ KeyName? ~ ("." ~ Identifier)? }
 KeyName = { "(" ~ string_literal ~ ")" }
@@ -88,7 +95,8 @@ LiteralExpression = _{ raw_string_literal | string_literal | float_literal | num
 PostfixExpression = _{ CallExpression }
 CallExpression = { "(" ~ (Expression)? ~ ")" }
 
-raw_string_literal = {
+// Atomic, so that whitespace and `//` inside a string aren't skipped
+raw_string_literal = ${
   "#" ~
   // Single source of truth for the quote character
   PUSH("\"") ~
@@ -96,7 +104,7 @@ raw_string_literal = {
   ~ POP
 }
 
-string_literal = {
+string_literal = ${
   // Single source of truth for the quote character
   PUSH("\"") ~
   #string_content = (!PEEK ~ ANY)*
@@ -116,4 +124,4 @@ true_literal = ${ "true" ~ !IdentifierChar }
 false_literal = ${ "false" ~ !IdentifierChar }
 
 WHITESPACE = _{ " " | "\t" | NEWLINE }
-COMMENT = _{ "//" ~ (!NEWLINE ~ ANY)* ~ NEWLINE }
+COMMENT = _{ "//" ~ (!NEWLINE ~ ANY)* }

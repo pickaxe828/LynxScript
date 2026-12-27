@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod parser_tests {
-  use crate::parser::{Expression, Item, Literal, Parser, Statement};
+  use crate::parser::{ExpressionKind, Item, Literal, Parser, Statement};
   use insta::assert_debug_snapshot;
 
   #[test]
@@ -23,7 +23,7 @@ mod parser_tests {
     let error = Parser
       .parse_program_from_str("\n#[exprt_as(\"x\")]\nfunction f() { }")
       .unwrap_err();
-    assert_eq!(error.to_string(), "Unknown attribute `exprt_as` at 2:1");
+    assert_eq!(error.to_string(), "2:1: Unknown attribute `exprt_as`");
   }
 
   #[test]
@@ -69,12 +69,13 @@ mod parser_tests {
     let Item::FunctionDeclaration(function) = &program.main_block[0] else {
       panic!("Expected a function declaration");
     };
+    let [Statement::Assignment { lhs, rhs }] = function.body.as_slice() else {
+      panic!("Expected an assignment");
+    };
+    assert_eq!(lhs.value, ExpressionKind::Identifier("letter".to_string()));
     assert_eq!(
-      function.body,
-      [Statement::Assignment {
-        lhs: Expression::Identifier("letter".to_string()),
-        rhs: Expression::Literal(Literal::Integer("1".to_string())),
-      }]
+      rhs.value,
+      ExpressionKind::Literal(Literal::Integer("1".to_string()))
     );
   }
 
@@ -103,7 +104,10 @@ mod parser_tests {
       ("import { site, from } site\nfrom \"./a.lxs\";", true),
     ] {
       let program = Parser.parse_program_from_str(input).unwrap();
-      assert_eq!(program.import_statements[0].path, "./a.lxs", "{input}");
+      assert_eq!(
+        program.import_statements[0].path.value, "./a.lxs",
+        "{input}"
+      );
       assert_eq!(program.import_statements[0].is_site, is_site, "{input}");
     }
     for input in [
@@ -130,14 +134,14 @@ mod parser_tests {
     for (input, expected) in [
       (
         "\n#[export_as(\"x\")]\non loaded { }",
-        "Attributes can't be used on `on` blocks, found one at 2:1",
+        "2:1: Attributes can't be used on `on` blocks",
       ),
-      ("#[inline] on loaded { }", "found one at 1:1"),
-      ("on key { }", "`key` needs an event at 1:4"),
-      ("on key(\"E\") { }", "`key` needs an event at 1:4"),
+      ("#[inline] on loaded { }", "1:1: Attributes can't"),
+      ("on key { }", "1:4: `key` needs an event"),
+      ("on key(\"E\") { }", "1:4: `key` needs an event"),
       (
         "on title(\"E\").pressed { }",
-        "`title` can't be followed by a string at 1:4",
+        "1:4: `title` can't be followed by a string",
       ),
     ] {
       let error = Parser
@@ -157,5 +161,211 @@ mod parser_tests {
     ] {
       assert!(Parser.parse_program_from_str(input).is_err(), "{input}");
     }
+  }
+
+  /// The place, the marked text and the message of every syntax error.
+  fn errors(input: &str) -> Vec<String> {
+    let parsed = Parser.parse_with_recovery(input);
+    parsed
+      .errors
+      .iter()
+      .map(|error| {
+        let marked = &input[error.span.start.offset..error.span.end.offset];
+        format!("{} [{marked}] {}", error.span.start, error.message)
+      })
+      .collect()
+  }
+
+  /// Names of the functions and events that are in the syntax tree, with the number of statements.
+  fn outline(input: &str) -> Vec<String> {
+    let parsed = Parser.parse_with_recovery(input);
+    parsed
+      .program
+      .main_block
+      .iter()
+      .map(|item| match item {
+        Item::Attribute(_) => "attribute".to_string(),
+        Item::FunctionDeclaration(function) => {
+          format!("{} {}", function.name.value, function.body.len())
+        }
+        Item::EventHandler(handler) => format!("on {} {}", handler.event, handler.body.len()),
+      })
+      .collect()
+  }
+
+  #[test]
+  fn test_several_syntax_errors_are_reported() {
+    let input = r#"import { a } from "./a.lxs"
+function f(x) {
+  a();
+  a(;
+  a("ä" "b");
+  a()
+  a();
+}
+
+on message(one, two) {
+  let = 1;
+  a(two);
+}
+"#;
+    assert_eq!(
+      errors(input),
+      [
+        "1:19 [\"./a.lxs\"] Expected `;` after this",
+        "4:5 [;] Unexpected `;`, expected an expression",
+        "5:9 [\"b\"] Unexpected string, expected `)`",
+        "6:5 [)] Expected `;` after this",
+        "11:7 [=] Unexpected `=`, expected a name",
+      ]
+    );
+    assert_eq!(outline(input), ["f 3", "on message 1"]);
+  }
+
+  #[test]
+  fn test_an_error_does_not_cause_others() {
+    for (input, expected, items) in [
+      // Unclosed strings
+      (
+        "function f() {\n  a(\"b);\n  a(\"c\", \"d\");\n}\non loaded { a(\"}\"); }",
+        "2:5 [\"b);] This string is never closed",
+        ["f 1", "on loaded 1"],
+      ),
+      // Braces, semicolons and keywords that are in strings or comments
+      (
+        "function f() {\n  a(\"}; function\";\n  a(\"\nfunction g() {\n\");\n // } \"\n}\non loaded { a(#\"{\"); }",
+        "2:18 [;] Unexpected `;`, expected `)`",
+        ["f 1", "on loaded 1"],
+      ),
+      // Missing and extra braces
+      (
+        "function f() {\n  a();\n\non loaded { a(); }",
+        "1:14 [{] This `{` is never closed",
+        ["f 1", "on loaded 1"],
+      ),
+      (
+        "function f() { a(); }\n  a(); }\n}\non loaded { a(); }",
+        "2:3 [a] Unexpected `a`, expected a function or an `on` block",
+        ["f 1", "on loaded 1"],
+      ),
+      // Nested blocks
+      (
+        "function f() {\n  if (a) {\n    a();\n  } else {\n    a();\n  }\n  a();\n}\non loaded { a(); }",
+        "2:10 [{] Unexpected `{`, only functions and `on` blocks can have a block",
+        ["f 1", "on loaded 1"],
+      ),
+      (
+        "function f() {\n  function g() {\n    a();\n  }\n  a();\n}\non loaded { a(); }",
+        "2:3 [function] Unexpected `function`, it can't be inside a block",
+        ["f 1", "on loaded 1"],
+      ),
+      (
+        "function f() { a(); title.pressed += function() { a(); }; }\non loaded { a(); }",
+        "1:36 [=] Unexpected `=`, expected an expression",
+        ["f 1", "on loaded 1"],
+      ),
+      // Broken headers
+      (
+        "functoin g() {\n  a();\n}\nfunction f() { a(); }\non loaded { a(); }",
+        "1:1 [functoin] Unexpected `functoin`, expected a function or an `on` block",
+        ["f 1", "on loaded 1"],
+      ),
+      (
+        "#[inline]\nfunction g(a,, b) {\n  a();\n}\nfunction f() { a(); }\non loaded { a(); }",
+        "2:14 [,] Unexpected `,`, expected an expression",
+        ["f 1", "on loaded 1"],
+      ),
+      (
+        "function f() { a(); }\non loaded\n",
+        "2:4 [loaded] Expected `{` after this",
+        ["f 1", "on loaded 0"],
+      ),
+      (
+        "function f() { a(); }\non loaded;\n",
+        "2:4 [loaded] Expected `{` after this",
+        ["f 1", "on loaded 0"],
+      ),
+      (
+        "function f() { a(); }\nimport { b } from \"./b.lxs\";\non loaded { }",
+        "2:1 [import] Imports must come before functions and `on` blocks",
+        ["f 1", "on loaded 0"],
+      ),
+      (
+        "#[inline] #[inlin]\n#[inline\nfunction f() { }",
+        "",
+        ["attribute", "f 0"],
+      ),
+    ] {
+      let errors = errors(input);
+      if expected.is_empty() {
+        assert_eq!(errors.len(), 2, "{input}: {errors:?}");
+      } else {
+        assert_eq!(errors, [expected], "{input}");
+      }
+      assert_eq!(outline(input), items, "{input}");
+    }
+  }
+
+  #[test]
+  fn test_strings_can_contain_comment_markers() {
+    let program = Parser
+      .parse_program_from_str("function f() { a(\"https://example.com\", #\" // \"); } // end")
+      .unwrap();
+    let Item::FunctionDeclaration(function) = &program.main_block[0] else {
+      panic!("Expected a function declaration");
+    };
+    let Statement::Expression { expr } = &function.body[0] else {
+      panic!("Expected an expression");
+    };
+    let ExpressionKind::Call { arguments, .. } = &expr.value else {
+      panic!("Expected a call");
+    };
+    assert_eq!(
+      arguments[0].value,
+      ExpressionKind::Literal(Literal::String("https://example.com".to_string()))
+    );
+    assert_eq!(
+      arguments[1].value,
+      ExpressionKind::Literal(Literal::RawString(" // ".to_string()))
+    );
+  }
+
+  #[test]
+  fn test_half_finished_code_is_an_error_not_a_panic() {
+    let file = r#"import { a, b, } site from "./ä.json"; // c
+#[export_as("x")] function f(a, b) { #0(#"L", -a + (b * 1.5), true).c; let x = "😀"; }
+on key("E").pressed(name) { f(name)(1); a = !b; } // d"#;
+    for (end, _) in file.char_indices() {
+      Parser.parse_with_recovery(&file[..end]);
+      Parser.parse_with_recovery(&file[end..]);
+      for insert in [
+        "\"", "(", ")", "{", "}", ";", "#", "[", "//", "on ", "é", "\r",
+      ] {
+        Parser.parse_with_recovery(&format!("{}{insert}{}", &file[..end], &file[end..]));
+      }
+    }
+  }
+
+  #[test]
+  fn test_code_that_is_too_deep_is_an_error() {
+    let long = |text: &str| text.repeat(20_000);
+    for body in [
+      format!("{}a", long("(")),
+      format!("{}a{};", long("("), long(")")),
+      format!("{};", long("a(")),
+      format!("{}a;", long("!")),
+      format!("a{};", long("()")),
+      format!("a{};", long(" + a")),
+      format!("a{};", long(", a")),
+      format!("a(a{});", long(" . a")),
+    ] {
+      let input = format!("function f() {{ {body} }}\nfunction g() {{ }}");
+      assert_eq!(errors(&input).len(), 1, "{}", &body[..5]);
+      assert_eq!(outline(&input).last().unwrap(), "g 0", "{}", &body[..5]);
+    }
+    let input = format!("function f() {{ a(1{}); }}", ", -1".repeat(20_000));
+    assert_eq!(errors(&input), [""; 0]);
+    let deepest = format!("function f() {{ {}a{}; }}", "a(".repeat(64), ")".repeat(64));
+    assert_eq!(errors(&deepest), [""; 0]);
   }
 }

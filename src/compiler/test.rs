@@ -71,11 +71,10 @@ mod compiler_tests {
     Compiler::new_with_base_dir(Parser.parse_program_from_str(input).unwrap(), base_dir)
   }
 
-  fn import_error(input: &str) -> String {
-    format!(
-      "{:#}",
-      compiler_with_fixtures(input).resolve_imports().unwrap_err()
-    )
+  /// Compile code that should fail, returning the first error.
+  fn error(input: &str) -> String {
+    let errors = compiler_with_fixtures(input).compile().unwrap_err();
+    errors[0].full_message.clone()
   }
 
   #[test]
@@ -119,36 +118,35 @@ mod compiler_tests {
     import { title } site from "./site.json";
     import { title } site from "./site.json";"#,
     );
-    assert!(compiler.resolve_imports().is_ok());
+    assert!(compiler.compile().is_ok());
   }
 
   #[test]
   fn test_site_import_errors() {
-    let missing = import_error(r#"import { button } site from "./site.json";"#);
+    let missing = error(r#"import { button } site from "./site.json";"#);
     assert!(
       missing.contains("No UI object with alias \"button\""),
       "{missing}"
     );
 
-    let duplicate = import_error(r#"import { row } site from "./site.json";"#);
+    let duplicate = error(r#"import { row } site from "./site.json";"#);
     assert!(
       duplicate.contains("Alias \"row\" is used by 2 UI objects"),
       "{duplicate}"
     );
 
-    let empty = import_error(r#"import { } site from "./site.json";"#);
+    let empty = error(r#"import { } site from "./site.json";"#);
     assert!(
       empty.contains("must name at least one UI object"),
       "{empty}"
     );
 
-    let no_file = import_error(r#"import { title } site from "./nope.json";"#);
+    let no_file = error(r#"import { title } site from "./nope.json";"#);
     assert!(no_file.contains("Failed to read site"), "{no_file}");
   }
 
   #[test]
   fn test_undefined_names_are_reported() {
-    let error = |input| format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
     assert_eq!(
       error(r#"function f() { #0(#"Log", oops); }"#),
       "In function `f`: Undefined identifier `oops`"
@@ -233,10 +231,7 @@ mod compiler_tests {
     ] {
       let input =
         format!("import {{ title }} site from \"./site.json\"; function f(a) {{ {call} }}");
-      let error = format!(
-        "{:#}",
-        compiler_with_fixtures(&input).compile().unwrap_err()
-      );
+      let error = error(&input);
       assert!(error.contains(expected), "{call}: {error}");
     }
   }
@@ -431,7 +426,7 @@ mod compiler_tests {
       "import { with_helper } from \"./modules/a.lxs\"; function main() { helper(\"hi\"); }",
       "import { sees_main } from \"./modules/b.lxs\"; function main() { }",
     ] {
-      let error = format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
+      let error = error(input);
       assert!(error.contains("Undefined function"), "{error}");
     }
   }
@@ -468,10 +463,10 @@ mod compiler_tests {
 
   #[test]
   fn test_module_import_errors() {
-    let missing = import_error(r#"import { one, nope } from "./modules/a.lxs";"#);
+    let missing = error(r#"import { one, nope } from "./modules/a.lxs";"#);
     assert_eq!(missing, "Missing imports: nope");
 
-    let conflict = import_error(r#"import { one } from "./modules/a.lxs"; function one() { }"#);
+    let conflict = error(r#"import { one } from "./modules/a.lxs"; function one() { }"#);
     assert!(conflict.contains("Failed to import `one`"), "{conflict}");
   }
 
@@ -520,7 +515,6 @@ mod compiler_tests {
 
   #[test]
   fn test_renamed_function_in_other_text_is_an_error() {
-    let error = |input| format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
     let passed = error(r#"import { passes_name } from "./modules/runs.lxs"; function two() { }"#);
     assert!(
       passed.contains("\"two\" may refer to the function `two`"),
@@ -548,7 +542,7 @@ mod compiler_tests {
     let input = r#"
     import { hides_title } from "./modules/uses_site.lxs";
     function main() { #8(#"Make", title, #"invisible"); }"#;
-    let error = format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
+    let error = error(input);
     assert!(error.contains("Undefined identifier `title`"), "{error}");
   }
 
@@ -576,10 +570,7 @@ mod compiler_tests {
       ("#0(#\"Log\", f);", "Function `f` can't be used as a value"),
     ] {
       let input = format!("function f(a) {{ {body} }}");
-      let error = format!(
-        "{:#}",
-        compiler_with_fixtures(&input).compile().unwrap_err()
-      );
+      let error = error(&input);
       assert!(error.contains(expected), "{body}: {error}");
     }
   }
@@ -750,10 +741,7 @@ mod compiler_tests {
   /// Compile code that should fail, returning the error.
   fn event_error(input: &str) -> String {
     let input = format!("import {{ title }} site from \"./site.json\";\n{input}");
-    format!(
-      "{:#}",
-      compiler_with_fixtures(&input).compile().unwrap_err()
-    )
+    error(&input)
   }
 
   #[test]
@@ -833,7 +821,7 @@ mod compiler_tests {
 
   #[test]
   fn test_ui_object_cannot_be_called_key() {
-    let error = import_error("import { key } site from \"./site.json\";");
+    let error = error("import { key } site from \"./site.json\";");
     assert!(error.contains("Rename the UI object in CatWeb"), "{error}");
   }
 
