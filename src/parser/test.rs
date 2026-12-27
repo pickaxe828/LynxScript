@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod parser_tests {
-  use crate::parser::{ExpressionKind, Item, Literal, Parser, Statement};
+  use crate::parser::{EventTarget, ExpressionKind, Item, Literal, Parser, Statement};
   use insta::assert_debug_snapshot;
 
   #[test]
@@ -77,6 +77,56 @@ mod parser_tests {
       rhs.value,
       ExpressionKind::Literal(Literal::Integer("1".to_string()))
     );
+  }
+
+  #[test]
+  fn test_assignments_keep_their_sides_apart() {
+    for (input, expected) in [
+      ("let a = b;", ["a", "b"]),
+      ("a = b;", ["a", "b"]),
+      ("a.b = c(d, 1);", ["a.b", "c(d, 1)"]),
+      ("let a = b + c;", ["a", "b + c"]),
+    ] {
+      let input = format!("function f() {{ {input} }}");
+      let program = Parser.parse_program_from_str(&input).unwrap();
+      let Item::FunctionDeclaration(function) = &program.main_block[0] else {
+        panic!("Expected a function declaration");
+      };
+      let [Statement::Assignment { lhs, rhs }] = function.body.as_slice() else {
+        panic!("Expected an assignment");
+      };
+      let sides = [lhs, rhs].map(|side| &input[side.span.start.offset..side.span.end.offset]);
+      assert_eq!(sides, expected, "{input}");
+    }
+  }
+
+  #[test]
+  fn test_events_keep_their_target_and_name_apart() {
+    for (event, expected_target, expected_name) in [
+      ("loaded", None, "loaded"),
+      ("button.pressed", Some("object button"), "pressed"),
+      ("key(\"E\").pressed", Some("key E"), "pressed"),
+      ("key.pressed", Some("any key"), "pressed"),
+    ] {
+      let input = format!("on {event} {{ }}");
+      let program = Parser.parse_program_from_str(&input).unwrap();
+      let Item::EventHandler(handler) = &program.main_block[0] else {
+        panic!("Expected an `on` block");
+      };
+      let target = handler.event.target.as_ref().map(|target| match target {
+        EventTarget::UIObject(name) => format!("object {}", name.value),
+        EventTarget::Key(name) => format!("key {}", name.value),
+        EventTarget::AnyKey => "any key".to_string(),
+      });
+      assert_eq!(target.as_deref(), expected_target, "{input}");
+      let name = &handler.event.name;
+      assert_eq!(name.value, expected_name, "{input}");
+      assert_eq!(
+        &input[name.span.start.offset..name.span.end.offset],
+        expected_name,
+        "{input}"
+      );
+    }
   }
 
   #[test]
