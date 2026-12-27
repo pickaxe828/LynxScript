@@ -1,6 +1,10 @@
 // TODO: If statements/ expressions
 // TODO: Loops/ continue/ break
 
+// Only tag children (`#lhs = ...`) that share a rule, so that only their position tells them apart.
+// Match on the rule everywhere else, as the compiler catches misspelled rules, but not tags.
+// Read tags from direct children with `as_node_tag`: `find_first_tagged` also searches nested code.
+
 program = { SOI ~ ImportStatementList ~ TopLevelMainBlock ~ EOI }
 
 // Parts of a program on their own, for parsing the rest of a file that has a syntax error
@@ -31,9 +35,9 @@ ExpressionStatement = { Expression ~ ";" }
 
 AssignmentStatement = { LetStatement | ReassignmentStatement }
 
-LetStatement = { &Keyword ~ "let" ~ Identifier ~ "=" ~ Expression ~ ";" }
+LetStatement = { &Keyword ~ "let" ~ #lhs = Identifier ~ "=" ~ #rhs = Expression ~ ";" }
 
-ReassignmentStatement = { Expression ~ "=" ~ Expression ~ ";" }
+ReassignmentStatement = { #lhs = Expression ~ "=" ~ #rhs = Expression ~ ";" }
 
 Item = _{ Attribute | FunctionDeclaration | EventHandler }
 
@@ -45,7 +49,7 @@ FunctionHeader = _{ &Keyword ~ "function" ~ Identifier ~ "(" ~ Expression? ~ ")"
 EventHandler = { EventHeader ~ Block }
 EventHeader = _{ &Keyword ~ "on" ~ Event ~ EventParameters? }
 // Looser than what is allowed, so that the parser can explain what's wrong
-Event = { Identifier ~ KeyName? ~ ("." ~ Identifier)? }
+Event = { #first = Identifier ~ (#key = KeyName)? ~ ("." ~ #second = Identifier)? }
 KeyName = { "(" ~ string_literal ~ ")" }
 EventParameters = { "(" ~ IdentifierList ~ ")" }
 
@@ -100,14 +104,14 @@ raw_string_literal = ${
   "#" ~
   // Single source of truth for the quote character
   PUSH("\"") ~
-  #string_content = (!PEEK ~ ANY)*
+  (!PEEK ~ ANY)*
   ~ POP
 }
 
 string_literal = ${
   // Single source of truth for the quote character
   PUSH("\"") ~
-  #string_content = (!PEEK ~ ANY)*
+  (!PEEK ~ ANY)*
   ~ POP
 }
 
