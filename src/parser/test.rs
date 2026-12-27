@@ -28,7 +28,7 @@ mod parser_tests {
 
   #[test]
   fn test_keywords_cannot_be_names() {
-    for keyword in ["import", "function", "let", "true", "false"] {
+    for keyword in ["import", "function", "let", "on", "true", "false"] {
       for input in [
         format!("function {keyword}() {{ }}"),
         format!("function f() {{ let {keyword} = 1; }}"),
@@ -49,6 +49,12 @@ mod parser_tests {
       "important",
       "site",
       "from",
+      "one",
+      "on_",
+      "key",
+      "loaded",
+      "pressed",
+      "message",
     ] {
       let input = format!("function {name}({name}) {{ #0({name}); }}");
       assert!(Parser.parse_program_from_str(&input).is_ok(), "{input}");
@@ -82,6 +88,7 @@ mod parser_tests {
       "import { a } sitefrom \"./site.json\";",
       "import { a } site_ from \"./site.json\";",
       "import { a } froms \"./a.lxs\";",
+      "onloaded { }",
     ] {
       assert!(Parser.parse_program_from_str(input).is_err(), "{input}");
     }
@@ -101,6 +108,8 @@ mod parser_tests {
     }
     for input in [
       "function\tf() { let\n  x = 1; }",
+      "on\nloaded{}on// comment\nkey ( \"E\" ) . pressed{}",
+      "on loaded.pressed { } on message(key, loaded,) { }",
       "function// comment\nf() { let// comment\nx = 1; }",
     ] {
       assert!(Parser.parse_program_from_str(input).is_ok(), "{input}");
@@ -114,5 +123,39 @@ mod parser_tests {
         .parse_program_from_str("function f() { f(()); }")
         .is_err()
     );
+  }
+
+  #[test]
+  fn test_invalid_on_blocks_are_errors() {
+    for (input, expected) in [
+      (
+        "\n#[export_as(\"x\")]\non loaded { }",
+        "Attributes can't be used on `on` blocks, found one at 2:1",
+      ),
+      ("#[inline] on loaded { }", "found one at 1:1"),
+      ("on key { }", "`key` needs an event at 1:4"),
+      ("on key(\"E\") { }", "`key` needs an event at 1:4"),
+      (
+        "on title(\"E\").pressed { }",
+        "`title` can't be followed by a string at 1:4",
+      ),
+    ] {
+      let error = Parser
+        .parse_program_from_str(input)
+        .unwrap_err()
+        .to_string();
+      assert!(error.contains(expected), "{input}: {error}");
+    }
+    for input in [
+      "on { }",
+      "on loaded;",
+      "on message(\"a\") { }",
+      "on message(a.b) { }",
+      "on message(let) { }",
+      "function f() { on loaded { } }",
+      "function f() { title.pressed += f; }",
+    ] {
+      assert!(Parser.parse_program_from_str(input).is_err(), "{input}");
+    }
   }
 }

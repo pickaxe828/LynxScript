@@ -19,10 +19,10 @@ pub struct ImportStatement {
 }
 
 #[derive(Debug, PartialEq, Clone)]
-/// Enum currently only has function declaration. Might contain more item types in the future.
 pub enum Item {
   Attribute(Attribute),
   FunctionDeclaration(FunctionDeclaration),
+  EventHandler(EventHandler),
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -36,6 +36,67 @@ pub struct FunctionDeclaration {
   pub name: String,
   pub parameters: Vec<Expression>,
   pub body: Vec<Statement>,
+}
+
+/// Line and column in a source file, counted from 1.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct Position {
+  pub line: usize,
+  pub column: usize,
+}
+
+impl Position {
+  fn of(pair: &Pair<Rule>) -> Self {
+    let (line, column) = pair.line_col();
+    Self { line, column }
+  }
+}
+
+impl std::fmt::Display for Position {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    write!(f, "{}:{}", self.line, self.column)
+  }
+}
+
+/// An `on` block.
+#[derive(Debug, PartialEq, Clone)]
+pub struct EventHandler {
+  pub event: Event,
+  /// Names for the values the event provides, where `_` skips one.
+  pub parameters: Vec<String>,
+  pub body: Vec<Statement>,
+  pub position: Position,
+}
+
+/// The event an `on` block handles, which may not exist.
+#[derive(Debug, PartialEq, Clone)]
+pub struct Event {
+  pub target: Option<EventTarget>,
+  pub name: String,
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum EventTarget {
+  UIObject(String),
+  /// `key("E")`
+  Key {
+    name: String,
+    position: Position,
+  },
+  /// `key` without a name
+  AnyKey,
+}
+
+impl std::fmt::Display for Event {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match &self.target {
+      None => {}
+      Some(EventTarget::UIObject(name)) => write!(f, "{}.", name)?,
+      Some(EventTarget::Key { name, .. }) => write!(f, "key(\"{}\").", name)?,
+      Some(EventTarget::AnyKey) => write!(f, "key.")?,
+    }
+    write!(f, "{}", self.name)
+  }
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -154,6 +215,14 @@ impl Parser {
     program_body
       .pop()
       .expect("EOF at the end of program body should not be empty"); // Remove EOF
+    for pair in program_body.windows(2) {
+      if pair[0].as_rule() == Rule::Attribute && pair[1].as_rule() == Rule::EventHandler {
+        anyhow::bail!(
+          "Attributes can't be used on `on` blocks, found one at {}",
+          Position::of(&pair[0])
+        );
+      }
+    }
     Ok(Program {
       import_statements: program_header
         .into_iter()
@@ -166,13 +235,14 @@ impl Parser {
     })
   }
 
-  /// Parses an item, which can be either an attribute or a function declaration.
+  /// Parses an item, which can be an attribute, a function declaration or an `on` block.
   fn parse_item(self: &mut Parser, input: Pair<Rule>) -> Result<Item, anyhow::Error> {
     match input.as_rule() {
       Rule::FunctionDeclaration => Ok(Item::FunctionDeclaration(
         self.parse_function_declaration(input)?,
       )),
       Rule::Attribute => Ok(Item::Attribute(self.parse_attribute(input)?)),
+      Rule::EventHandler => Ok(Item::EventHandler(self.parse_event_handler(input)?)),
       rule => unreachable!("Expected item, found {:?}", rule),
     }
   }
@@ -242,6 +312,88 @@ impl Parser {
       }
       rule => unreachable!("Expected function declaration, found {:?}", rule),
     }
+  }
+
+  fn parse_event_handler(self: &Parser, input: Pair<Rule>) -> Result<EventHandler, anyhow::Error> {
+    let position = Position::of(&input);
+    let mut inner = input.into_inner();
+    let event = self.parse_event(inner.next().expect("`on` should be followed by an event"))?;
+    let body = self.parse_block(
+      inner
+        .next_back()
+        .expect("`on` block should have a body")
+        .into_inner(),
+    );
+    let parameters = inner
+      .next()
+      .and_then(|parameters| parameters.into_inner().next())
+      .map(Self::parse_identifier_list)
+      .unwrap_or_default();
+
+    Ok(EventHandler {
+      event,
+      parameters,
+      body,
+      position,
+    })
+  }
+
+  fn parse_event(self: &Parser, input: Pair<Rule>) -> Result<Event, anyhow::Error> {
+    let position = Position::of(&input);
+    let mut inner = input.into_inner();
+    let first = inner
+      .next()
+      .expect("Event should start with a name")
+      .as_str()
+      .to_string();
+    let mut key = None;
+    let mut name = None;
+    for pair in inner {
+      match pair.as_rule() {
+        Rule::KeyName => {
+          let literal = pair
+            .into_inner()
+            .next()
+            .expect("Key name should be a string");
+          key = Some(EventTarget::Key {
+            position: Position::of(&literal),
+            name: Self::parse_string_literal(literal),
+          });
+        }
+        Rule::Identifier => name = Some(pair.as_str().to_string()),
+        rule => unreachable!("Unexpected rule in event: {:?}", rule),
+      }
+    }
+
+    if first != "key" {
+      if key.is_some() {
+        anyhow::bail!(
+          "`{}` can't be followed by a string at {}, only `key` can",
+          first,
+          position
+        );
+      }
+      return Ok(match name {
+        Some(name) => Event {
+          target: Some(EventTarget::UIObject(first)),
+          name,
+        },
+        None => Event {
+          target: None,
+          name: first,
+        },
+      });
+    }
+    let name = name.ok_or_else(|| {
+      anyhow::anyhow!(
+        "`key` needs an event at {}, use `key(\"E\").pressed` for one key or `key.pressed` for any key",
+        position
+      )
+    })?;
+    Ok(Event {
+      target: Some(key.unwrap_or(EventTarget::AnyKey)),
+      name,
+    })
   }
 
   fn parse_block(self: &Parser, input: Pairs<Rule>) -> Vec<Statement> {
@@ -413,13 +565,7 @@ impl Parser {
     for pair in input.into_inner() {
       match pair.as_rule() {
         Rule::IdentifierList => {
-          identifiers = pair
-            .into_inner()
-            .filter_map(|inner| match inner.as_rule() {
-              Rule::Identifier => Some(inner.as_str().to_string()),
-              _ => None,
-            })
-            .collect();
+          identifiers = Self::parse_identifier_list(pair);
         }
         Rule::SiteKeyword => {
           is_site = true;
@@ -436,6 +582,13 @@ impl Parser {
       path: path.ok_or_else(|| anyhow::anyhow!("Import statement missing path"))?,
       is_site,
     })
+  }
+
+  fn parse_identifier_list(input: Pair<Rule>) -> Vec<String> {
+    input
+      .into_inner()
+      .map(|identifier| identifier.as_str().to_string())
+      .collect()
   }
 
   fn parse_string_literal(input: Pair<Rule>) -> String {

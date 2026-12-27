@@ -28,13 +28,19 @@ LetStatement = { &Keyword ~ "let" ~ Identifier ~ "=" ~ Expression ~ ";" }
 
 ReassignmentStatement = { Expression ~ "=" ~ Expression ~ ";" }
 
-Item = _{ Attribute | FunctionDeclaration }
+Item = _{ Attribute | FunctionDeclaration | EventHandler }
 
 Attribute = { "#[" ~ #attr_name = Identifier ~ ("(" ~ #attr_content = string_literal ~ ")")? ~ "]" }
 
 FunctionDeclaration = {
   &Keyword ~ "function" ~ (Identifier) ~ "(" ~ (Expression)? ~ ")" ~ Block
 }
+
+EventHandler = { &Keyword ~ "on" ~ Event ~ EventParameters? ~ Block }
+// Looser than what is allowed, so that the parser can explain what's wrong
+Event = { Identifier ~ KeyName? ~ ("." ~ Identifier)? }
+KeyName = { "(" ~ string_literal ~ ")" }
+EventParameters = { "(" ~ IdentifierList ~ ")" }
 
 Block = { "{" ~ StatementList ~ "}" }
 
@@ -66,7 +72,7 @@ CWScriptBlockID = ${ "#" ~ ASCII_DIGIT+ }
 // Rules that match a keyword check `&Keyword` (or `&ContextualKeyword`) first, so that the word
 // must end there. They can't use `!IdentifierChar` themselves, because pest would skip whitespace
 // before it.
-Keyword = @{ ("import" | "function" | "let" | "true" | "false") ~ !IdentifierChar }
+Keyword = @{ ("import" | "function" | "let" | "on" | "true" | "false") ~ !IdentifierChar }
 // Only special inside import statements, so they stay usable as names.
 ContextualKeyword = @{ ("site" | "from") ~ !IdentifierChar }
 IdentifierChar = _{ ASCII_ALPHANUMERIC | "_" }

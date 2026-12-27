@@ -1,0 +1,9 @@
+import { from_second } from "./second.lxs";
+
+on loaded { log("first 1"); }
+
+function log(text) { #0(#"Log", text); }
+
+function from_first() { }
+
+on loaded { log("first 2"); }

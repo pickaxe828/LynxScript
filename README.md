@@ -8,7 +8,9 @@ NOTE: This project is in early development and is still work in progress. Expect
 ### Syntax
 ```js
 // Familiar syntax to web-devs
-console.log("Hello, world!");
+on loaded {
+  console.log("Hello, world!");
+}
 
 // In-language standard library definition
 #[export_as("console.log")]
@@ -27,6 +29,36 @@ function hide_title() {
 }
 ```
 The alias must be a valid LynxScript name (it can't start with a digit) and unique within the site.
+
+### Handling events
+Code in an `on` block runs when its event happens:
+```js
+import { TestButton } site from "./site.json";
+
+on loaded { show("Welcome!"); }
+
+on TestButton.pressed { show("clicked"); }
+
+// Values from the event get your own names, by position. `_` skips one.
+on message(_, _, name) { show(name); }
+
+// One key, or any key
+on key("E").pressed { show("E"); }
+on key.pressed(name) { show(name); }
+
+function show(text) {
+  #0(#"Log", text);
+}
+```
+| Events | Written as |
+| --- | --- |
+| On a UI object | `pressed`, `rightClicked`, `mouseEntered`, `mouseLeft`, `mouseDown`, `mouseUp`, `changed`, `submitted`, `bought` |
+| On their own | `loaded`, `message(content, senderId, senderName)`, `crossSiteMessage(domain, content, senderId, senderName)`, `donation(identifier, amount, purchasedNow)` |
+| Keyboard | `key("E").pressed`, `key.pressed(name)` |
+
+Event parameters can be left out from the end. Keys are named like in Roblox's [`KeyCode`](https://create.roblox.com/docs/reference/engine/enums/KeyCode), so the 1 key is `key("One")`. As `key` means the keyboard, a UI object can't be imported under that name.
+
+An event can have several `on` blocks, which run in order. Those of imported files come first, and are included even if you only import some of the file's functions. `import { } from "./file.lxs";` imports everything.
 
 ### Command line interface
 ```bash

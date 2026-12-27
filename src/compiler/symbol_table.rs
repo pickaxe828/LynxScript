@@ -121,6 +121,22 @@ impl SymbolTable {
     Ok(record)
   }
 
+  /// Insert a variable whose name in the compiled script is fixed, error on same-scope duplicates.
+  pub fn add_named_variable(
+    &mut self,
+    scope_id: ScopeId,
+    name: &str,
+    unique_name: &str,
+  ) -> Result<()> {
+    self.add_symbol(scope_id, name, SymbolType::Variable)?;
+    let symbol = self.scopes[scope_id.0]
+      .symbols
+      .last_mut()
+      .expect("Symbol was just added");
+    symbol.unique_name = unique_name.to_string();
+    Ok(())
+  }
+
   /// Find a symbol by name within a single scope only.
   pub fn find_in_scope(&self, scope_id: ScopeId, name: &str) -> Option<&SymbolRecord> {
     self.scopes.get(scope_id.0).and_then(|scope| {

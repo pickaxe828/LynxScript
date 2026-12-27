@@ -52,8 +52,13 @@ pub enum Item {
     parameters: Vec<Variable>, // FIXME: Variables only
     body: Vec<Statement>,
   },
-  #[allow(dead_code)] // Not implemented yet
-  Event { name: String, body: Vec<Statement> },
+  Event {
+    /// CatWeb's ID of the event
+    id: String,
+    /// UI object or key the event belongs to, if it needs one
+    target: Option<Argument>,
+    body: Vec<Statement>,
+  },
 }
 
 #[derive(Debug, PartialEq, Clone)]

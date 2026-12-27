@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Highlighting for `on` blocks
+
 ## [0.0.1] - 2026-05-30
 
 ### Added

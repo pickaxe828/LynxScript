@@ -5,6 +5,8 @@ use clap::Parser as ClapParser;
 
 mod codegen;
 mod compiler;
+mod events;
+mod keys;
 mod parser;
 
 #[derive(ClapParser, Debug)]
@@ -40,7 +42,11 @@ fn run(args: Args) -> Result<(), anyhow::Error> {
     .parse_program_from_str(&input)
     .with_context(|| format!("Failed to parse {}", args.compile))?;
   let mut compiler = compiler::Compiler::new_for_file(syntax_tree, args.compile.as_ref());
-  let program = compiler.compile()?;
+  let result = compiler.compile();
+  for warning in compiler.warnings() {
+    eprintln!("warning: {}", warning);
+  }
+  let program = result?;
   let generator = codegen::CWBlockScriptGenerator::new();
   let script = generator.generate(program);
   match &args.output {

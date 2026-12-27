@@ -1,0 +1,8 @@
+import { from_first } from "./first.lxs";
+import { from_second } from "./second.lxs";
+import { } from "./imports_main.lxs";
+import { from_second } from "../handlers/second.lxs";
+
+on loaded { log("main"); }
+
+function log(text) { #0(#"Log", text); }

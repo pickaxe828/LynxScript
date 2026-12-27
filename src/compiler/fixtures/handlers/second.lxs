@@ -1,0 +1,8 @@
+import { from_first } from "./first.lxs";
+import { title } site from "../site.json";
+
+on title.pressed { log("second"); }
+
+function log(text) { #0(#"Log", text); }
+
+function from_second() { }

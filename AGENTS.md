@@ -36,7 +36,7 @@ This repository contains the compiler implementation:
 
 ### LynxScript Syntax Style
 - **Identifiers**: Match `[a-zA-Z_][a-zA-Z0-9_]*`
-- **Keywords**: `link`, `let`, `function`, `true`, `false`
+- **Keywords**: `import`, `let`, `function`, `on`, `true`, `false`
 - **Block IDs**: Prefixed with `#` followed by numbers (e.g. `#0`).
 - **Attributes**: Prefixed with `#[` and brackets, e.g. `#[export_as("alias_name")]`.
 - **String Types**: Single-line double quotes (`"..."`) and raw strings (`#"..."`).

@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 use std::vec;
 
 use crate::codegen;
+use crate::events;
+use crate::keys;
 use crate::parser;
 use crate::parser::BinOperator;
 
@@ -25,6 +27,46 @@ struct Function {
   /// Scope of the module that declares the function.
   module_scope: symbol_table::ScopeId,
   declaration: parser::FunctionDeclaration,
+}
+
+/// Place in a source file.
+#[derive(Debug, PartialEq, Clone)]
+pub struct Location {
+  /// `None` if the program being compiled didn't come from a file.
+  pub path: Option<PathBuf>,
+  pub position: parser::Position,
+}
+
+impl std::fmt::Display for Location {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    if let Some(path) = &self.path {
+      write!(f, "{}:", path.display())?;
+    }
+    write!(f, "{}", self.position)
+  }
+}
+
+/// Something in the source code that compiles, but is probably a mistake.
+#[derive(Debug, PartialEq, Clone)]
+pub struct Warning {
+  pub location: Location,
+  pub message: String,
+}
+
+impl std::fmt::Display for Warning {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    write!(f, "{}: {}", self.location, self.message)
+  }
+}
+
+/// `on` block from the compiled file or from one of the modules it imports.
+#[derive(Debug, PartialEq, Clone)]
+struct EventHandler {
+  /// File that has the block, if it came from one.
+  path: Option<PathBuf>,
+  /// Scope of the module that has the block.
+  module_scope: symbol_table::ScopeId,
+  declaration: parser::EventHandler,
 }
 
 /// A source file. Each one only sees its own functions and what it imports itself.
@@ -62,6 +104,9 @@ pub struct Compiler {
   functions: Vec<Function>,
   /// Indices of the functions to compile, which grows as calls to other functions are found.
   used_functions: Vec<usize>,
+  /// Handlers of all loaded modules, in the order of their cards.
+  event_handlers: Vec<EventHandler>,
+  warnings: Vec<Warning>,
 }
 
 impl Compiler {
@@ -80,6 +125,8 @@ impl Compiler {
       source_path: None,
       functions: Vec::new(),
       used_functions: Vec::new(),
+      event_handlers: Vec::new(),
+      warnings: Vec::new(),
     };
     let root_scope = temp.symbol_table.root_scope();
     temp.scope_stack.push(root_scope);
@@ -99,9 +146,26 @@ impl Compiler {
     compiler
   }
 
+  /// Warnings found by `compile`, also if it returned an error.
+  pub fn warnings(&self) -> &[Warning] {
+    &self.warnings
+  }
+
   // TODO: See if the implementation is correct
   pub fn compile(self: &mut Compiler) -> Result<codegen::Program, anyhow::Error> {
     self.resolve_imports()?;
+
+    // Compiled first, as this finds the functions that they use
+    let mut handlers = Vec::new();
+    for handler in self.event_handlers.clone() {
+      handlers.push(self.compile_event_handler(&handler).with_context(|| {
+        let location = Location {
+          path: handler.path.clone(),
+          position: handler.declaration.position,
+        };
+        format!("In `on {}` at {}", handler.declaration.event, location)
+      })?);
+    }
 
     // Compiling a function may add the functions it calls to the end of the list
     let mut imported = Vec::new();
@@ -120,6 +184,7 @@ impl Compiler {
     }
 
     imported.append(&mut own);
+    imported.append(&mut handlers);
     Ok(codegen::Program::new(imported))
   }
 
@@ -172,6 +237,131 @@ impl Compiler {
       body,
       parameters,
     })
+  }
+
+  fn compile_event_handler(
+    &mut self,
+    handler: &EventHandler,
+  ) -> Result<codegen::Item, anyhow::Error> {
+    let parser::EventHandler {
+      event: parser::Event { target, name },
+      parameters,
+      body,
+      ..
+    } = &handler.declaration;
+    let target_kind = match target {
+      None => events::Target::None,
+      Some(parser::EventTarget::UIObject(_)) => events::Target::UIObject,
+      Some(parser::EventTarget::Key { .. }) => events::Target::Key,
+      Some(parser::EventTarget::AnyKey) => events::Target::AnyKey,
+    };
+    let event = events::find_or_explain(name, target_kind)?;
+    let target = match target {
+      Some(parser::EventTarget::UIObject(name)) => {
+        Some(self.resolve_event_target(handler.module_scope, name)?)
+      }
+      Some(parser::EventTarget::Key { name, position }) => {
+        self.check_key_name(name, handler, *position);
+        Some(codegen::Argument::Literal(codegen::Literal {
+          value: name.clone(),
+        }))
+      }
+      Some(parser::EventTarget::AnyKey) | None => None,
+    };
+
+    let scope = self.symbol_table.enter_scope(handler.module_scope);
+    self.declare_event_parameters(scope, event, parameters)?;
+    self.scope_stack.push(scope);
+    let body = body
+      .iter()
+      .map(|statement| self.compile_statement(statement))
+      .collect::<Result<_, _>>()?;
+    self
+      .scope_stack
+      .pop()
+      .expect("Handler scope should be on stack");
+
+    Ok(codegen::Item::Event {
+      id: event.id.to_string(),
+      target,
+      body,
+    })
+  }
+
+  /// Find the UI object that an event belongs to.
+  fn resolve_event_target(
+    &self,
+    scope: symbol_table::ScopeId,
+    name: &str,
+  ) -> Result<codegen::Argument, anyhow::Error> {
+    let symbol = self.symbol_table.resolve(scope, name).ok_or_else(|| {
+      anyhow::anyhow!("Undefined UI object `{name}`, import it from a site JSON first")
+    })?;
+    match &symbol.symbol_type {
+      SymbolType::UIObject { globalid } => Ok(codegen::Argument::Object {
+        globalid: globalid.clone(),
+      }),
+      _ => anyhow::bail!("`{name}` is not a UI object, so it has no events"),
+    }
+  }
+
+  /// Warn about a key that CatWeb doesn't know.
+  fn check_key_name(&mut self, name: &str, handler: &EventHandler, position: parser::Position) {
+    if keys::is_known(name) {
+      return;
+    }
+    let message = match keys::suggest(name) {
+      Some(suggestion) => {
+        format!("Unknown key name \"{name}\", did you mean \"{suggestion}\"?")
+      }
+      None => {
+        format!("Unknown key name \"{name}\". Keys are named like in Roblox's `KeyCode`")
+      }
+    };
+    self.warnings.push(Warning {
+      location: Location {
+        path: handler.path.clone(),
+        position,
+      },
+      message,
+    });
+  }
+
+  /// Make the author's names refer to the variables in which CatWeb provides the event's values.
+  fn declare_event_parameters(
+    &mut self,
+    scope: symbol_table::ScopeId,
+    event: &events::Event,
+    names: &[String],
+  ) -> Result<(), anyhow::Error> {
+    if names.len() > event.parameters.len() {
+      let provided: Vec<_> = event
+        .parameters
+        .iter()
+        .map(|parameter| format!("`{}`", parameter.name))
+        .collect();
+      let provided = if provided.is_empty() {
+        "doesn't provide any values".to_string()
+      } else {
+        format!("only provides {}", provided.join(", "))
+      };
+      anyhow::bail!(
+        "Too many event parameters: found {}, but the event {}",
+        names.len(),
+        provided
+      );
+    }
+
+    for (name, parameter) in names.iter().zip(event.parameters) {
+      if name == "_" {
+        continue;
+      }
+      self
+        .symbol_table
+        .add_named_variable(scope, name, parameter.variable)
+        .map_err(|_| anyhow::anyhow!("Duplicate event parameter `{name}`"))?;
+    }
+    Ok(())
   }
 
   fn compile_statement(
@@ -319,6 +509,7 @@ impl Compiler {
     scope: symbol_table::ScopeId,
   ) -> Result<usize, anyhow::Error> {
     let mut functions = Vec::new();
+    let mut handlers = Vec::new();
     let mut export_as = None;
     for item in program.main_block {
       match item {
@@ -336,6 +527,11 @@ impl Compiler {
             declaration,
           });
         }
+        parser::Item::EventHandler(declaration) => handlers.push(EventHandler {
+          path: path.clone(),
+          module_scope: scope,
+          declaration,
+        }),
       }
     }
 
@@ -361,6 +557,7 @@ impl Compiler {
       }
     }
 
+    self.event_handlers.append(&mut handlers);
     Ok(index)
   }
 
@@ -415,6 +612,11 @@ impl Compiler {
       .with_context(|| format!("Failed to load site {}", path.display()))?;
 
     for name in identifiers {
+      if name == "key" {
+        anyhow::bail!(
+          "`key` always means the keyboard, so a UI object can't be called that. Rename the UI object in CatWeb"
+        );
+      }
       let globalid = site
         .find_globalid(name)
         .with_context(|| format!("Failed to import from site {}", path.display()))?;

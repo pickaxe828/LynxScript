@@ -1,0 +1,1 @@
+on key("Foo").pressed { }
