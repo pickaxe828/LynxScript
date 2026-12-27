@@ -13,7 +13,26 @@
   "categories": [
     "Programming Languages"
   ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The path to lync is only read from your user settings.",
+      "restrictedConfigurations": ["lynxscript.lyncPath"]
+    }
+  },
   "contributes": {
+    "configuration": {
+      "title": "LynxScript",
+      "properties": {
+        "lynxscript.lyncPath": {
+          "type": "string",
+          "default": "lync",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to `lync`, the LynxScript compiler, which finds errors and event parameter names. By default, it's looked up on the `PATH`."
+        }
+      }
+    },
     "languages": [{
       "id": "lynxscript",
       "aliases": ["LynxScript", "lynxscript"],
@@ -35,5 +54,20 @@
         }]
       }
     }
+  },
+  "scripts": {
+    "check": "tsc",
+    "build": "esbuild src/extension.ts --bundle --platform=node --target=node22 --format=cjs --external:vscode --sourcemap --outfile=dist/extension.js",
+    "watch": "npm run build -- --watch",
+    "vscode:prepublish": "npm run check && npm run build -- --minify",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.110.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vscode-languageclient": "^12.0.0"
   }
 }

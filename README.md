@@ -70,11 +70,17 @@ lync -c ./src/main.lxs
 # (-c is shorthand for --compile, and -o for --output)
 ```
 
+### Editor support
+The VS Code extension in [`vscode-ext`](vscode-ext) highlights code, shows errors while you type, and shows the names of the values that events provide. The last two need `lync` to be installed.
+
+Other editors can get them from the language server too, by running `lync lsp`. It talks over stdin and stdout.
+
 ## Features/ Roadmap
 - [x] Function declarations
 - [x] Event handlers
 - [x] Raw CatWeb block ID calls
 - [x] In-language standard library implementation
+- [x] Language server (errors while typing, names of event parameters)
 - [ ] Import statement (modules and site JSON UI objects)
 - [ ] Arbitary expression compilation (binary, boolean)
 - [ ] Return statements
@@ -99,6 +105,7 @@ cargo install --path .
 - [Rust](https://rust-lang.org/) (Edition 2024 or newer)
 - Cargo (comes with Rust)
 - [Deno](https://deno.com/) (Option, only used for data generation scripts)
+- [Node.js](https://nodejs.org/) 22 or newer (Optional, only used for the VS Code extension)
 
 ### Building and Running
 To build the project, run the following command in the project directory:
@@ -114,6 +121,14 @@ cargo run -- --compile "<path_to_your_script>.lxs" --output "<path_to_destinatio
 cargo run -- -c "<path_to_your_script>.lxs" 
 # -c is shorthand for --compile, and -o for --output
 ```
+
+### VS Code extension
+```bash
+cd vscode-ext
+npm ci
+npm run package # Makes a .vsix file, which you can install in VS Code
+```
+To try changes, open the `vscode-ext` folder in VS Code and press F5. The extension uses the `lync` on your `PATH`, unless you set `lynxscript.lyncPath` to another one like `target/debug/lync`, as an absolute path.
 
 ## License
 This project is licensed under the [MIT License](LICENSE)

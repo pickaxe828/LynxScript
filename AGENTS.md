@@ -7,6 +7,8 @@ This file provides context, commands, styling rules, and guidelines for AI agent
 LynxScript (LXS) is a lightweight scripting language designed to compile directly into CatWeb-compliant JSON block schemas (Roblox visual scripting). 
 This repository contains the compiler implementation:
 - **`lync` CLI Binary**: The frontend command-line interface.
+- **Language server** (`src/lsp`): Started with `lync lsp`. Shows errors and event parameter names in editors.
+- **VS Code extension** (`vscode-ext`): Syntax highlighting, and a client for the language server.
 - **`lynxscript` Library**: The backend compiler logic exposed for other integrations (such as WebAssembly wrapper bindings).
 
 ## 2. Build & Execution Commands
@@ -27,12 +29,21 @@ This repository contains the compiler implementation:
   ```bash
   cargo test
   ```
+- **Check and Package the VS Code Extension** (in `vscode-ext`):
+  ```bash
+  npm ci
+  npm run package
+  ```
 
 ## 3. Code Style Guidelines & Conventions
 
 ### Rust Coding Style
 - Follow idiomatic Rust patterns (run `cargo fmt` before proposing changes).
 - Maintain strict modular boundary lines: the parser, compiler/scope-tracker, and generator reside inside the `lynxscript` library target, keeping `main.rs` as a thin CLI wrapper.
+
+- The language server must not crash on anything that someone can type. In the parser and compiler, return an error for code that is wrong or not supported yet instead of using `unwrap`, `todo!` or unlimited recursion.
+- Errors need the span of what causes them. In the compiler, add it with `.at(span)`.
+- `src/parser/recovery.rs` cuts up files with syntax errors without using the grammar. Update it if you change where statements or blocks end in `src/grammar.pest`.
 
 ### LynxScript Syntax Style
 - **Identifiers**: Match `[a-zA-Z_][a-zA-Z0-9_]*`
