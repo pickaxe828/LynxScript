@@ -48,6 +48,11 @@ impl CWBlockScriptGenerator {
 
   /// Generate a code card. `index` is its position among the cards, used to lay them out in a row.
   pub fn generate_item(&self, item: Item, index: usize) -> json::CodeCard {
+    // Cards are 350 wide, so this leaves a gap of 50 between them
+    let x = (5000 + index * 400).to_string();
+    let y = "5000".to_string();
+    let width = "350".to_string();
+
     match item {
       Item::FunctionDeclaration {
         name,
@@ -71,35 +76,49 @@ impl CWBlockScriptGenerator {
             .into_iter()
             .map(|param| json::FunctionParameter { value: param.name })
             .collect(),
-          actions: body
-            .into_iter()
-            .flat_map(|statement| {
-              let content = statement.content.into_iter();
-              let depedencies = statement.dependencies.into_iter();
-              // Put dependency calls before content, since dependencies should execute first
-              depedencies
-                .map(|call| self.generate_script_block(call))
-                .chain(content.map(|call| self.generate_script_block(call)))
-            })
-            .collect(),
+          actions: self.generate_body(body),
           globalid: self.next_global_id(),
-          // Cards are 350 wide, so this leaves a gap of 50 between them
-          x: (5000 + index * 400).to_string(),
-          y: "5000".to_string(),
-          width: "350".to_string(),
+          x,
+          y,
+          width,
         })
       }
-      // Event generation is not implemented yet
-      #[allow(unreachable_code, unused_variables)]
-      Item::Event { name, body } => {
-        json::CodeCard::Event(json::Event {
-          id: todo!(),
-          text: vec![],    // TODO
-          actions: vec![], // TODO
-          ..Default::default()
-        })
-      }
+      Item::Handler { id, target, body } => json::CodeCard::Event(json::Event {
+        text: self.generate_event_text(&id, target),
+        id,
+        actions: self.generate_body(body),
+        globalid: self.next_global_id(),
+        x,
+        y,
+        width,
+      }),
     }
+  }
+
+  /// Generate the text of an event's card, with `target` in its input slot.
+  fn generate_event_text(&self, id: &str, target: Option<Argument>) -> Vec<json::TextFieldValue> {
+    let mut target = target;
+    schema::event_text(id)
+      .expect("Every event should be in the bundled block schema")
+      .iter()
+      .filter_map(|slot| match slot {
+        schema::Slot::Text(text) => Some(json::TextFieldValue::PlainText(text.clone())),
+        schema::Slot::Input(input) => target
+          .take()
+          .map(|target| self.generate_block_argument(target, Some(input))),
+      })
+      .collect()
+  }
+
+  fn generate_body(&self, body: Vec<Statement>) -> Vec<json::Action> {
+    body
+      .into_iter()
+      .flat_map(|statement| {
+        // Put dependency calls before content, since dependencies should execute first
+        statement.dependencies.into_iter().chain(statement.content)
+      })
+      .map(|call| self.generate_script_block(call))
+      .collect()
   }
 
   pub fn generate_script_block(&self, call: Call) -> json::Action {

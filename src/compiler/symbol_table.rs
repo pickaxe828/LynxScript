@@ -61,19 +61,17 @@ impl SymbolTable {
 
   /// Create a new scope under the given parent and return its ID.
   pub fn enter_scope(&mut self, parent: ScopeId) -> ScopeId {
-    let scope_id = ScopeId(self.scopes.len());
-    let new_scope = Scope {
-      parent: Some(parent),
-      symbols: Vec::new(),
-    };
-    self.scopes.push(new_scope);
-    scope_id
+    self.push_scope(Some(parent))
   }
 
   /// Create a scope for an imported module, which doesn't see any other scope.
   pub fn enter_module_scope(&mut self) -> ScopeId {
+    self.push_scope(None)
+  }
+
+  fn push_scope(&mut self, parent: Option<ScopeId>) -> ScopeId {
     self.scopes.push(Scope {
-      parent: None,
+      parent,
       symbols: Vec::new(),
     });
     ScopeId(self.scopes.len() - 1)
@@ -99,11 +97,7 @@ impl SymbolTable {
     };
 
     if self.find_in_scope(scope_id, name).is_some() {
-      return Err(anyhow!(
-        "Duplicate symbol in scope {:?}: {}",
-        scope_id,
-        name
-      ));
+      return Err(anyhow!("`{}` is already defined", name));
     }
 
     let scope = self
@@ -119,6 +113,34 @@ impl SymbolTable {
     };
     scope.symbols.push(record.clone());
     Ok(record)
+  }
+
+  /// Make a name refer to something, like when importing it. Doing that again does nothing, but
+  /// it's an error if the name refers to something else in the same scope.
+  pub fn declare(&mut self, scope_id: ScopeId, name: &str, symbol_type: SymbolType) -> Result<()> {
+    let is_declared = self
+      .find_in_scope(scope_id, name)
+      .is_some_and(|symbol| symbol.symbol_type == symbol_type);
+    if !is_declared {
+      self.add_symbol(scope_id, name, symbol_type)?;
+    }
+    Ok(())
+  }
+
+  /// Insert a variable whose name in the compiled script is fixed, error on same-scope duplicates.
+  pub fn add_named_variable(
+    &mut self,
+    scope_id: ScopeId,
+    name: &str,
+    unique_name: &str,
+  ) -> Result<()> {
+    self.add_symbol(scope_id, name, SymbolType::Variable)?;
+    let symbol = self.scopes[scope_id.0]
+      .symbols
+      .last_mut()
+      .expect("Symbol was just added");
+    symbol.unique_name = unique_name.to_string();
+    Ok(())
   }
 
   /// Find a symbol by name within a single scope only.

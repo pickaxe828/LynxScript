@@ -1,0 +1,3 @@
+import { } from "./main.lxs";
+
+on loaded { #0(#"Log", "imports_main"); }

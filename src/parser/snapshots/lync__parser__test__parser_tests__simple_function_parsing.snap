@@ -6,47 +6,77 @@ Program {
     import_statements: [
         ImportStatement {
             identifiers: [
-                "add",
+                Spanned {
+                    value: "add",
+                    span: 2:14-2:17,
+                },
             ],
-            path: "./src/lib/math.lxs",
+            path: Spanned {
+                value: "./src/lib/math.lxs",
+                span: 2:25-2:45,
+            },
             is_site: false,
         },
     ],
     main_block: [
         Attribute(
-            ExportAs(
-                "c",
-            ),
+            Spanned {
+                value: ExportAs(
+                    "c",
+                ),
+                span: 4:5-4:22,
+            },
         ),
         FunctionDeclaration(
             FunctionDeclaration {
-                name: "add",
+                name: Spanned {
+                    value: "add",
+                    span: 5:14-5:17,
+                },
                 parameters: [
-                    Identifier(
-                        "a",
-                    ),
-                    Identifier(
-                        "b",
-                    ),
+                    Spanned {
+                        value: Identifier(
+                            "a",
+                        ),
+                        span: 5:18-5:19,
+                    },
+                    Spanned {
+                        value: Identifier(
+                            "b",
+                        ),
+                        span: 5:21-5:22,
+                    },
                 ],
                 body: [
                     Expression {
-                        expr: Call {
-                            function: CWScriptBlockID(
-                                "0",
-                            ),
-                            arguments: [
-                                Literal(
-                                    RawString(
-                                        "",
+                        expr: Spanned {
+                            value: Call {
+                                function: Spanned {
+                                    value: CWScriptBlockID(
+                                        "0",
                                     ),
-                                ),
-                                Literal(
-                                    String(
-                                        "Hello, World!",
-                                    ),
-                                ),
-                            ],
+                                    span: 6:7-6:9,
+                                },
+                                arguments: [
+                                    Spanned {
+                                        value: Literal(
+                                            RawString(
+                                                "",
+                                            ),
+                                        ),
+                                        span: 6:10-6:13,
+                                    },
+                                    Spanned {
+                                        value: Literal(
+                                            String(
+                                                "Hello, World!",
+                                            ),
+                                        ),
+                                        span: 6:15-6:30,
+                                    },
+                                ],
+                            },
+                            span: 6:7-6:31,
                         },
                     },
                 ],

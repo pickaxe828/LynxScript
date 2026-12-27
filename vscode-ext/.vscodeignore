@@ -2,3 +2,9 @@
 .vscode-test/**
 .gitignore
 vsc-extension-quickstart.md
+# The code and its dependencies are bundled into dist
+src/**
+node_modules/**
+dist/**/*.map
+tsconfig.json
+package-lock.json

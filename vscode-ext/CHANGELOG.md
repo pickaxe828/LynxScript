@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Highlighting for `on` blocks
+- Errors and warnings while typing. These need `lync`, the LynxScript compiler
+- Names of the values that events provide, shown before event parameters
+- `lynxscript.lyncPath` setting for the path to `lync`
+
 ## [0.0.1] - 2026-05-30
 
 ### Added

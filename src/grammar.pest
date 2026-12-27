@@ -3,11 +3,18 @@
 
 program = { SOI ~ ImportStatementList ~ TopLevelMainBlock ~ EOI }
 
+// Parts of a program on their own, for parsing the rest of a file that has a syntax error
+SingleImport = _{ SOI ~ ImportStatement ~ EOI }
+SingleAttribute = _{ SOI ~ Attribute ~ EOI }
+SingleFunctionHeader = _{ SOI ~ FunctionHeader ~ EOI }
+SingleEventHeader = _{ SOI ~ EventHeader ~ EOI }
+SingleStatement = _{ SOI ~ Statement ~ EOI }
+
 ImportStatementList = { ImportStatement* }
 
-ImportStatement = { "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ "from" ~ string_literal ~ ";" }
+ImportStatement = { &Keyword ~ "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ &ContextualKeyword ~ "from" ~ string_literal ~ ";" }
 IdentifierList = { (Identifier ~ ",")* ~ Identifier? }
-SiteKeyword = { "site" }
+SiteKeyword = { &ContextualKeyword ~ "site" }
 
 TopLevelMainBlock = _{
   Item*
@@ -24,17 +31,23 @@ ExpressionStatement = { Expression ~ ";" }
 
 AssignmentStatement = { LetStatement | ReassignmentStatement }
 
-LetStatement = { "let" ~ Identifier ~ "=" ~ Expression ~ ";" }
+LetStatement = { &Keyword ~ "let" ~ Identifier ~ "=" ~ Expression ~ ";" }
 
 ReassignmentStatement = { Expression ~ "=" ~ Expression ~ ";" }
 
-Item = _{ Attribute | FunctionDeclaration }
+Item = _{ Attribute | FunctionDeclaration | EventHandler }
 
 Attribute = { "#[" ~ #attr_name = Identifier ~ ("(" ~ #attr_content = string_literal ~ ")")? ~ "]" }
 
-FunctionDeclaration = {
-  "function" ~ (Identifier) ~ "(" ~ (Expression)? ~ ")" ~ Block
-}
+FunctionDeclaration = { FunctionHeader ~ Block }
+FunctionHeader = _{ &Keyword ~ "function" ~ Identifier ~ "(" ~ Expression? ~ ")" }
+
+EventHandler = { EventHeader ~ Block }
+EventHeader = _{ &Keyword ~ "on" ~ Event ~ EventParameters? }
+// Looser than what is allowed, so that the parser can explain what's wrong
+Event = { Identifier ~ KeyName? ~ ("." ~ Identifier)? }
+KeyName = { "(" ~ string_literal ~ ")" }
+EventParameters = { "(" ~ IdentifierList ~ ")" }
 
 Block = { "{" ~ StatementList ~ "}" }
 
@@ -63,8 +76,12 @@ PrimaryExpression = _{
 CWScriptBlockID = ${ "#" ~ ASCII_DIGIT+ }
 
 // Reserved words, which can't be used as names.
-// `site` and `from` are only special inside import statements, so they stay usable.
-Keyword = @{ ("import" | "function" | "let" | "true" | "false") ~ !IdentifierChar }
+// Rules that match a keyword check `&Keyword` (or `&ContextualKeyword`) first, so that the word
+// must end there. They can't use `!IdentifierChar` themselves, because pest would skip whitespace
+// before it.
+Keyword = @{ ("import" | "function" | "let" | "on" | "true" | "false") ~ !IdentifierChar }
+// Only special inside import statements, so they stay usable as names.
+ContextualKeyword = @{ ("site" | "from") ~ !IdentifierChar }
 IdentifierChar = _{ ASCII_ALPHANUMERIC | "_" }
 
 Identifier = @{
@@ -78,7 +95,8 @@ LiteralExpression = _{ raw_string_literal | string_literal | float_literal | num
 PostfixExpression = _{ CallExpression }
 CallExpression = { "(" ~ (Expression)? ~ ")" }
 
-raw_string_literal = {
+// Atomic, so that whitespace and `//` inside a string aren't skipped
+raw_string_literal = ${
   "#" ~
   // Single source of truth for the quote character
   PUSH("\"") ~
@@ -86,7 +104,7 @@ raw_string_literal = {
   ~ POP
 }
 
-string_literal = {
+string_literal = ${
   // Single source of truth for the quote character
   PUSH("\"") ~
   #string_content = (!PEEK ~ ANY)*
@@ -106,4 +124,4 @@ true_literal = ${ "true" ~ !IdentifierChar }
 false_literal = ${ "false" ~ !IdentifierChar }
 
 WHITESPACE = _{ " " | "\t" | NEWLINE }
-COMMENT = _{ "//" ~ (!NEWLINE ~ ANY)* ~ NEWLINE }
+COMMENT = _{ "//" ~ (!NEWLINE ~ ANY)* }

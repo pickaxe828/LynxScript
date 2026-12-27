@@ -71,11 +71,10 @@ mod compiler_tests {
     Compiler::new_with_base_dir(Parser.parse_program_from_str(input).unwrap(), base_dir)
   }
 
-  fn import_error(input: &str) -> String {
-    format!(
-      "{:#}",
-      compiler_with_fixtures(input).resolve_imports().unwrap_err()
-    )
+  /// Compile code that should fail, returning the first error.
+  fn error(input: &str) -> String {
+    let errors = compiler_with_fixtures(input).compile().unwrap_err();
+    errors[0].full_message.clone()
   }
 
   #[test]
@@ -119,36 +118,35 @@ mod compiler_tests {
     import { title } site from "./site.json";
     import { title } site from "./site.json";"#,
     );
-    assert!(compiler.resolve_imports().is_ok());
+    assert!(compiler.compile().is_ok());
   }
 
   #[test]
   fn test_site_import_errors() {
-    let missing = import_error(r#"import { button } site from "./site.json";"#);
+    let missing = error(r#"import { button } site from "./site.json";"#);
     assert!(
       missing.contains("No UI object with alias \"button\""),
       "{missing}"
     );
 
-    let duplicate = import_error(r#"import { row } site from "./site.json";"#);
+    let duplicate = error(r#"import { row } site from "./site.json";"#);
     assert!(
       duplicate.contains("Alias \"row\" is used by 2 UI objects"),
       "{duplicate}"
     );
 
-    let empty = import_error(r#"import { } site from "./site.json";"#);
+    let empty = error(r#"import { } site from "./site.json";"#);
     assert!(
       empty.contains("must name at least one UI object"),
       "{empty}"
     );
 
-    let no_file = import_error(r#"import { title } site from "./nope.json";"#);
+    let no_file = error(r#"import { title } site from "./nope.json";"#);
     assert!(no_file.contains("Failed to read site"), "{no_file}");
   }
 
   #[test]
   fn test_undefined_names_are_reported() {
-    let error = |input| format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
     assert_eq!(
       error(r#"function f() { #0(#"Log", oops); }"#),
       "In function `f`: Undefined identifier `oops`"
@@ -233,10 +231,7 @@ mod compiler_tests {
     ] {
       let input =
         format!("import {{ title }} site from \"./site.json\"; function f(a) {{ {call} }}");
-      let error = format!(
-        "{:#}",
-        compiler_with_fixtures(&input).compile().unwrap_err()
-      );
+      let error = error(&input);
       assert!(error.contains(expected), "{call}: {error}");
     }
   }
@@ -431,7 +426,7 @@ mod compiler_tests {
       "import { with_helper } from \"./modules/a.lxs\"; function main() { helper(\"hi\"); }",
       "import { sees_main } from \"./modules/b.lxs\"; function main() { }",
     ] {
-      let error = format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
+      let error = error(input);
       assert!(error.contains("Undefined function"), "{error}");
     }
   }
@@ -468,10 +463,10 @@ mod compiler_tests {
 
   #[test]
   fn test_module_import_errors() {
-    let missing = import_error(r#"import { one, nope } from "./modules/a.lxs";"#);
+    let missing = error(r#"import { one, nope } from "./modules/a.lxs";"#);
     assert_eq!(missing, "Missing imports: nope");
 
-    let conflict = import_error(r#"import { one } from "./modules/a.lxs"; function one() { }"#);
+    let conflict = error(r#"import { one } from "./modules/a.lxs"; function one() { }"#);
     assert!(conflict.contains("Failed to import `one`"), "{conflict}");
   }
 
@@ -520,7 +515,6 @@ mod compiler_tests {
 
   #[test]
   fn test_renamed_function_in_other_text_is_an_error() {
-    let error = |input| format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
     let passed = error(r#"import { passes_name } from "./modules/runs.lxs"; function two() { }"#);
     assert!(
       passed.contains("\"two\" may refer to the function `two`"),
@@ -548,7 +542,7 @@ mod compiler_tests {
     let input = r#"
     import { hides_title } from "./modules/uses_site.lxs";
     function main() { #8(#"Make", title, #"invisible"); }"#;
-    let error = format!("{:#}", compiler_with_fixtures(input).compile().unwrap_err());
+    let error = error(input);
     assert!(error.contains("Undefined identifier `title`"), "{error}");
   }
 
@@ -576,11 +570,383 @@ mod compiler_tests {
       ("#0(#\"Log\", f);", "Function `f` can't be used as a value"),
     ] {
       let input = format!("function f(a) {{ {body} }}");
-      let error = format!(
-        "{:#}",
-        compiler_with_fixtures(&input).compile().unwrap_err()
-      );
+      let error = error(&input);
       assert!(error.contains(expected), "{body}: {error}");
     }
+  }
+
+  #[test]
+  fn test_on_block_compiles_to_an_event_card() {
+    let output = compile_with_fixtures(
+      r#"
+    on loaded { main(); }
+    function main() { }
+    on loaded { #0(#"Log", "hi"); }"#,
+    );
+
+    let cards = output[0]["content"].as_array().unwrap();
+    assert_eq!(cards.len(), 3);
+    assert_eq!(cards[1]["id"], "0");
+    assert_eq!(
+      cards[1]["text"],
+      serde_json::json!(["When website loaded..."])
+    );
+    assert_eq!(cards[1]["actions"][0]["text"][1]["value"], "main");
+    assert_eq!(cards[2]["id"], "0");
+    assert_eq!(cards[2]["actions"][0]["text"][1]["value"], "hi");
+    for key in ["globalid", "x", "y", "width"] {
+      assert!(cards[1][key].is_string(), "{key}");
+      assert!(cards[1].get("variable_overrides").is_none());
+    }
+    assert_ne!(cards[1]["x"], cards[2]["x"]);
+  }
+
+  /// Compile `on` blocks, returning the event cards.
+  fn event_cards(input: &str) -> Vec<serde_json::Value> {
+    let input = format!("import {{ title }} site from \"./site.json\"; {input}");
+    compile_with_fixtures(&input)[0]["content"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .filter(|card| card["id"] != "6")
+      .cloned()
+      .collect()
+  }
+
+  #[test]
+  fn test_events_with_targets_refer_to_the_ui_object() {
+    let button = serde_json::json!({ "value": "o\u{7}", "t": "object", "l": "button" });
+    let object = serde_json::json!({ "value": "o\u{7}", "t": "object" });
+    for (event, id, text) in [
+      (
+        "pressed",
+        "1",
+        serde_json::json!(["When", button, "pressed..."]),
+      ),
+      (
+        "rightClicked",
+        "13",
+        serde_json::json!(["When", button, "right clicked..."]),
+      ),
+      (
+        "mouseEntered",
+        "3",
+        serde_json::json!(["When mouse enters", object, "..."]),
+      ),
+      (
+        "mouseLeft",
+        "5",
+        serde_json::json!(["When mouse leaves", object, "..."]),
+      ),
+      (
+        "mouseDown",
+        "11",
+        serde_json::json!(["When mouse down on", button, "..."]),
+      ),
+      (
+        "mouseUp",
+        "12",
+        serde_json::json!(["When mouse up on", button, "..."]),
+      ),
+      (
+        "changed",
+        "10",
+        serde_json::json!(["When", object, "changed..."]),
+      ),
+      (
+        "submitted",
+        "8",
+        serde_json::json!(["When", { "value": "o\u{7}", "t": "object", "l": "input" }, "submitted..."]),
+      ),
+      (
+        "bought",
+        "7",
+        serde_json::json!(["When", { "value": "o\u{7}", "t": "object", "l": "avataritem" }, "bought..."]),
+      ),
+    ] {
+      let cards = event_cards(&format!("on title.{event} {{ }}"));
+      assert_eq!(cards[0]["id"], id, "{event}");
+      assert_eq!(cards[0]["text"], text, "{event}");
+    }
+  }
+
+  #[test]
+  fn test_key_events() {
+    let cards = event_cards("on key(\"E\").pressed { } on key.pressed { }");
+    assert_eq!(cards[0]["id"], "2");
+    assert_eq!(
+      cards[0]["text"],
+      serde_json::json!(["When", { "value": "E", "t": "key" }, "pressed..."])
+    );
+    assert_eq!(cards[1]["id"], "16");
+    assert_eq!(
+      cards[1]["text"],
+      serde_json::json!(["When any key pressed..."])
+    );
+  }
+
+  #[test]
+  fn test_event_parameters_map_to_the_names_catweb_uses() {
+    for (event, parameters, id, expected) in [
+      (
+        "message",
+        "a, b, c",
+        "9",
+        "messageContent messageSenderId messageSenderName",
+      ),
+      (
+        "crossSiteMessage",
+        "a, b, c, d",
+        "14",
+        "sourceDomain messageContent messageSenderId messageSenderName",
+      ),
+      (
+        "donation",
+        "a, b, c",
+        "15",
+        "identifier robuxAmount purchasedNow",
+      ),
+      ("key.pressed", "a", "16", "key"),
+    ] {
+      let cards = event_cards(&format!("on {event}({parameters}) {{ #0({parameters}); }}"));
+      assert_eq!(cards[0]["id"], id);
+      let values: Vec<_> = cards[0]["actions"][0]["text"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|argument| argument["value"].as_str().unwrap().to_string())
+        .collect();
+      let expected: Vec<_> = expected
+        .split(' ')
+        .map(|name| format!("{{l!{name}}}"))
+        .collect();
+      assert_eq!(values, expected, "{event}");
+    }
+  }
+
+  #[test]
+  fn test_event_parameters_can_be_skipped_or_left_out() {
+    let cards = event_cards(
+      r#"
+    function show(text) { }
+    on message(_, _, name) { show(name); }
+    on message(_, title) { show(title); }
+    on message() { }"#,
+    );
+    let argument = |card: usize| &cards[card]["actions"][0]["text"][2]["value"][0]["value"];
+    assert_eq!(argument(0), "{l!messageSenderName}");
+    assert_eq!(argument(1), "{l!messageSenderId}");
+  }
+
+  /// Compile code that should fail, returning the error.
+  fn event_error(input: &str) -> String {
+    let input = format!("import {{ title }} site from \"./site.json\";\n{input}");
+    error(&input)
+  }
+
+  #[test]
+  fn test_event_parameters_stay_in_their_block() {
+    for input in [
+      "on message(content) { } on loaded { #0(content); }",
+      "on message(content) { } function f() { #0(content); }",
+      "on message(content) { f(); } function f() { #0(content); }",
+      "on message(content) { #0(messageContent); }",
+    ] {
+      let error = event_error(input);
+      assert!(error.contains("Undefined identifier"), "{input}: {error}");
+    }
+    assert!(event_error("on message(_) { #0(_); }").contains("Undefined identifier `_`"));
+  }
+
+  #[test]
+  fn test_invalid_event_parameters_are_errors() {
+    for (input, expected) in [
+      (
+        "on message(a, b, c, d) { }",
+        "In `on message`: Too many event parameters: found 4, but the event only provides `content`, `senderId`, `senderName`",
+      ),
+      (
+        "on key(\"E\").pressed(name) { }",
+        "In `on key(\"E\").pressed`: Too many event parameters: found 1, but the event doesn't provide any values",
+      ),
+      ("on loaded(_) { }", "the event doesn't provide any values"),
+      (
+        "on message(a, _, a) { }",
+        "In `on message`: Duplicate event parameter `a`",
+      ),
+    ] {
+      let error = event_error(input);
+      assert!(error.contains(expected), "{input}: {error}");
+    }
+  }
+
+  #[test]
+  fn test_invalid_events_are_errors() {
+    for (input, expected) in [
+      (
+        "on started { }",
+        "In `on started`: Unknown event `started`, expected `loaded`, `message`, `crossSiteMessage` or `donation`",
+      ),
+      (
+        "on title.clicked { }",
+        "Unknown event `clicked`, expected `pressed`, `rightClicked`",
+      ),
+      (
+        "on key.changed { }",
+        "Unknown event `changed`, expected `pressed`",
+      ),
+      (
+        "on key(\"E\").released { }",
+        "Unknown event `released`, expected `pressed`",
+      ),
+      (
+        "on pressed { }",
+        "`pressed` needs a target, like `on TestButton.pressed`",
+      ),
+      (
+        "on title.loaded { }",
+        "`loaded` doesn't have a target, use `on loaded`",
+      ),
+      ("on key.message { }", "`message` doesn't have a target"),
+      ("on button.pressed { }", "Undefined UI object `button`"),
+      (
+        "function f() { } on f.pressed { }",
+        "`f` is not a UI object",
+      ),
+    ] {
+      let error = event_error(input);
+      assert!(error.contains(expected), "{input}: {error}");
+    }
+  }
+
+  #[test]
+  fn test_ui_object_cannot_be_called_key() {
+    let error = error("import { key } site from \"./site.json\";");
+    assert!(error.contains("Rename the UI object in CatWeb"), "{error}");
+  }
+
+  #[test]
+  fn test_handlers_from_imported_files_come_first_and_once() {
+    let path = concat!(
+      env!("CARGO_MANIFEST_DIR"),
+      "/src/compiler/fixtures/handlers/main.lxs"
+    );
+    let program = Parser
+      .parse_program_from_str(&std::fs::read_to_string(path).unwrap())
+      .unwrap();
+    let compiled = Compiler::new_for_file(program, path.as_ref())
+      .compile()
+      .unwrap();
+    let output = crate::codegen::CWBlockScriptGenerator::new().generate(compiled);
+    let output: serde_json::Value = serde_json::from_str(&output).unwrap();
+    let cards = output[0]["content"].as_array().unwrap();
+
+    let texts: Vec<_> = cards
+      .iter()
+      .filter(|card| card["id"] != "6")
+      .map(|card| {
+        let action = &card["actions"][0];
+        // Either a "Log" block or a call to `log`
+        action["text"][2]["value"][0]["value"]
+          .as_str()
+          .or(action["text"][1]["value"].as_str())
+          .unwrap()
+      })
+      .collect();
+    assert_eq!(
+      texts,
+      ["second", "first 1", "first 2", "imports_main", "main"]
+    );
+
+    // Each file's handlers call its own private `log`
+    let functions: Vec<_> = cards
+      .iter()
+      .filter(|card| card["id"] == "6")
+      .map(|card| &card["text"][1]["value"])
+      .collect();
+    let called: std::collections::HashSet<_> = cards
+      .iter()
+      .filter(|card| card["id"] != "6")
+      .map(|card| &card["actions"][0])
+      .filter(|action| action["id"] == "132")
+      .map(|action| &action["text"][1]["value"])
+      .collect();
+    assert_eq!(called.len(), 3);
+    assert!(called.iter().all(|name| functions.contains(name)));
+  }
+
+  /// Compile code, returning its warnings.
+  fn warnings(input: &str) -> Vec<String> {
+    let mut compiler = compiler_with_fixtures(input);
+    compiler.compile().unwrap();
+    compiler
+      .warnings()
+      .iter()
+      .map(ToString::to_string)
+      .collect()
+  }
+
+  #[test]
+  fn test_unknown_key_names_give_warnings() {
+    for (key, suggestion) in [
+      ("1", Some("One")),
+      ("0", Some("Zero")),
+      ("e", Some("E")),
+      ("leftshift", Some("LeftShift")),
+      (" ", Some("Space")),
+      ("Enter", Some("Return")),
+      ("esc", Some("Escape")),
+      ("/", Some("Slash")),
+      ("Foo", None),
+      ("ButtonA", None),
+      ("World96", None),
+      ("", None),
+    ] {
+      let expected = match suggestion {
+        Some(name) => format!("1:8: Unknown key name \"{key}\", did you mean \"{name}\"?"),
+        None => {
+          format!("1:8: Unknown key name \"{key}\". Keys are named like in Roblox's `KeyCode`")
+        }
+      };
+      assert_eq!(
+        warnings(&format!("on key(\"{key}\").pressed {{ }}")),
+        [expected]
+      );
+    }
+  }
+
+  #[test]
+  fn test_known_key_names_give_no_warnings() {
+    for key in [
+      "A",
+      "Z",
+      "Zero",
+      "Nine",
+      "Space",
+      "Return",
+      "LeftShift",
+      "F1",
+      "F15",
+      "KeypadEnter",
+      "Up",
+      "PageDown",
+      "BackSlash",
+      "World0",
+      "World95",
+      "Undo",
+    ] {
+      let input = format!("on key(\"{key}\").pressed {{ }}");
+      assert_eq!(warnings(&input), [""; 0], "{key}");
+    }
+  }
+
+  #[test]
+  fn test_warnings_say_which_file_they_are_about() {
+    let warnings = warnings("import { } from \"./handlers/typo.lxs\";");
+    assert_eq!(warnings.len(), 1);
+    assert!(
+      warnings[0].contains("handlers/typo.lxs:1:8: Unknown key name \"Foo\""),
+      "{warnings:?}"
+    );
   }
 }

@@ -9,6 +9,9 @@
 			"include": "#attributes"
 		},
 		{
+			"include": "#events"
+		},
+		{
 			"include": "#keywords"
 		},
 		{
@@ -76,6 +79,55 @@
 				}
 			]
 		},
+		"events": {
+			"patterns": [
+				{
+					"name": "meta.event.lynxscript",
+					"begin": "\\b(on)\\b",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.declaration.lynxscript"
+						}
+					},
+					"end": "(?=\\{)",
+					"patterns": [
+						{
+							"include": "#comments"
+						},
+						{
+							"name": "variable.language.key.lynxscript",
+							"match": "(?<=\\bon\\s)\\s*key\\b(?=\\s*[.(])"
+						},
+						{
+							"match": "(\\.)\\s*([A-Za-z_][A-Za-z0-9_]*)\\b",
+							"captures": {
+								"1": {
+									"name": "keyword.operator.lynxscript"
+								},
+								"2": {
+									"name": "entity.name.function.event.lynxscript"
+								}
+							}
+						},
+						{
+							"name": "entity.name.function.event.lynxscript",
+							"match": "(?<=\\bon\\s)\\s*[A-Za-z_][A-Za-z0-9_]*\\b(?!\\s*[.])"
+						},
+						{
+							"name": "variable.identifier.lynxscript",
+							"match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b(?=\\s*\\.)"
+						},
+						{
+							"include": "#strings"
+						},
+						{
+							"name": "variable.parameter.lynxscript",
+							"match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+						}
+					]
+				}
+			]
+		},
 		"keywords": {
 			"patterns": [{
 				"name": "keyword.control.lynxscript",
@@ -83,7 +135,7 @@
 			},
 			{
 				"name": "keyword.declaration.lynxscript",
-				"match": "\\b(function|let|import|from|site)\\b"
+				"match": "\\b(function|on|let|import|from|site)\\b"
 			}]
 		},
 		"operators": {

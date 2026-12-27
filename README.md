@@ -8,13 +8,15 @@ NOTE: This project is in early development and is still work in progress. Expect
 ### Syntax
 ```js
 // Familiar syntax to web-devs
-console.log("Hello, world!");
+on loaded {
+  log("Hello, world!");
+}
 
 // In-language standard library definition
-#[export_as("console.log")]
-function log(arg) {
+#[export_as("log")]
+function write_to_console(arg) {
   // Raw CatWeb block ID calls
-  #0(#"", arg);
+  #0(#"Log", arg);
 }
 ```
 ### Using UI objects from a site
@@ -28,6 +30,42 @@ function hide_title() {
 ```
 The alias must be a valid LynxScript name (it can't start with a digit) and unique within the site.
 
+### Handling events
+Code in an `on` block runs when its event happens:
+```js
+import { TestButton } site from "./site.json";
+
+on loaded { show("Welcome!"); }
+
+on TestButton.pressed { show("clicked"); }
+
+// Values from the event get your own names, by position. `_` skips one.
+on message(_, _, name) { show(name); }
+
+// One key, or any key
+on key("E").pressed { show("E"); }
+on key.pressed(name) { show(name); }
+
+function show(text) {
+  #0(#"Log", text);
+}
+```
+| Events | Written as |
+| --- | --- |
+| On a UI object | `pressed`, `rightClicked`, `mouseEntered`, `mouseLeft`, `mouseDown`, `mouseUp`, `changed`, `submitted`, `bought` |
+| On their own | `loaded`, `message(content, senderId, senderName)`, `crossSiteMessage(domain, content, senderId, senderName)`, `donation(identifier, amount, purchasedNow)` |
+| Keyboard | `key("E").pressed`, `key.pressed(name)` |
+
+Event parameters can be left out from the end. Keys are named like in Roblox's [`KeyCode`](https://create.roblox.com/docs/reference/engine/enums/KeyCode), so the 1 key is `key("One")`. As `key` means the keyboard, a UI object can't be imported under that name.
+
+An event can have several `on` blocks, which run in order. Those of imported files come first, and are included even if you only import some of the file's functions. `import { } from "./file.lxs";` imports everything.
+
+CatWeb sends broadcasts, which `message` and `crossSiteMessage` receive, with Roblox's [MessagingService](https://create.roblox.com/docs/reference/engine/classes/MessagingService):
+- They take about 1-2 seconds, and may not arrive at all.
+- A message can be at most 1 kB.
+- The number of messages is limited. All CatWeb sites share the limits, as they belong to the whole Roblox game.
+- The sender also gets their own message, so broadcasting inside `on message` can loop forever.
+
 ### Command line interface
 ```bash
 # Compile a LynxScript source file to JSON and output it to output.json
@@ -38,11 +76,17 @@ lync -c ./src/main.lxs
 # (-c is shorthand for --compile, and -o for --output)
 ```
 
+### Editor support
+The VS Code extension in [`vscode-ext`](vscode-ext) highlights code, shows errors while you type, and shows the names of the values that events provide. The last two need `lync` to be installed.
+
+Other editors can get them from the language server too, by running `lync lsp`. It talks over stdin and stdout.
+
 ## Features/ Roadmap
 - [x] Function declarations
 - [x] Event handlers
 - [x] Raw CatWeb block ID calls
 - [x] In-language standard library implementation
+- [x] Language server (errors while typing, names of event parameters)
 - [ ] Import statement (modules and site JSON UI objects)
 - [ ] Arbitary expression compilation (binary, boolean)
 - [ ] Return statements
@@ -67,6 +111,7 @@ cargo install --path .
 - [Rust](https://rust-lang.org/) (Edition 2024 or newer)
 - Cargo (comes with Rust)
 - [Deno](https://deno.com/) (Option, only used for data generation scripts)
+- [Node.js](https://nodejs.org/) 22 or newer (Optional, only used for the VS Code extension)
 
 ### Building and Running
 To build the project, run the following command in the project directory:
@@ -82,6 +127,14 @@ cargo run -- --compile "<path_to_your_script>.lxs" --output "<path_to_destinatio
 cargo run -- -c "<path_to_your_script>.lxs" 
 # -c is shorthand for --compile, and -o for --output
 ```
+
+### VS Code extension
+```bash
+cd vscode-ext
+npm ci
+npm run package # Makes a .vsix file, which you can install in VS Code
+```
+To try changes, open the `vscode-ext` folder in VS Code and press F5. The extension uses the `lync` on your `PATH`, unless you set `lynxscript.lyncPath` to another one like `target/debug/lync`, as an absolute path.
 
 ## License
 This project is licensed under the [MIT License](LICENSE)

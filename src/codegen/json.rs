@@ -41,6 +41,10 @@ pub struct FunctionDeclaration {
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize, Default)]
 pub struct Event {
   pub globalid: String,
+  /// Position and width of the card in the CatWeb editor
+  pub x: String,
+  pub y: String,
+  pub width: String,
   pub id: String,
   pub text: Vec<TextFieldValue>,
   pub actions: Vec<Action>,
