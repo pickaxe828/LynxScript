@@ -7,7 +7,7 @@ mod recovery;
 mod span;
 mod test;
 
-pub use span::{Lines, Position, Span, Spanned};
+pub use span::{Lines, Span, Spanned};
 
 pub type Identifier = Spanned<String>;
 
@@ -52,8 +52,6 @@ pub struct EventHandler {
   /// Names for the values the event provides, where `_` skips one.
   pub parameters: Vec<Identifier>,
   pub body: Vec<Statement>,
-  /// Where the block starts.
-  pub position: Position,
 }
 
 /// The event an `on` block handles, which may not exist.
@@ -314,11 +312,10 @@ impl Builder<'_> {
 
   /// Build an attribute, a function declaration or an `on` block.
   fn build_item(&self, input: Pair<Rule>) -> Result<Item, SyntaxError> {
-    let position = self.span(&input).start;
     match input.as_rule() {
       Rule::Attribute => Ok(Item::Attribute(self.build_attribute(input)?)),
       Rule::FunctionDeclaration => self.build_function(input.into_inner()),
-      Rule::EventHandler => self.build_event_handler(input.into_inner(), position),
+      Rule::EventHandler => self.build_event_handler(input.into_inner()),
       rule => unreachable!("Expected item, found {:?}", rule),
     }
   }
@@ -368,11 +365,7 @@ impl Builder<'_> {
   }
 
   /// Build an `on` block from its header, with the body if there is one.
-  fn build_event_handler(
-    &self,
-    input: Pairs<Rule>,
-    position: Position,
-  ) -> Result<Item, SyntaxError> {
+  fn build_event_handler(&self, input: Pairs<Rule>) -> Result<Item, SyntaxError> {
     let mut event = None;
     let mut parameters = Vec::new();
     let mut body = Vec::new();
@@ -394,7 +387,6 @@ impl Builder<'_> {
       event: event.expect("`on` should be followed by an event"),
       parameters,
       body,
-      position,
     }))
   }
 

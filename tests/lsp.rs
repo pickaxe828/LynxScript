@@ -169,6 +169,25 @@ fn test_editing_a_file() {
 }
 
 #[test]
+fn test_versions_that_are_outdated_already_are_skipped() {
+  let mut editor = Editor::start();
+  let uri = fixture("typing.lxs");
+  editor.open(&uri, "on loaded {");
+  for _ in 0..50 {
+    editor.change(&uri, "on loaded { a(");
+  }
+  editor.change(&uri, "on loaded { }");
+
+  let mut checks = 1;
+  while !editor.diagnostics(&uri).is_empty() {
+    checks += 1;
+  }
+  // A slow computer may pause while sending these, so there can be more than one
+  assert!(checks < 10, "Checked {checks} versions");
+  editor.stop();
+}
+
+#[test]
 fn test_unsaved_changes_of_imported_files_are_used() {
   let mut editor = Editor::start();
   let library = fixture("modules/a.lxs");
@@ -226,7 +245,7 @@ fn lync(arguments: &[&str]) -> (bool, String, String) {
 }
 
 #[test]
-fn test_compiling_a_file_with_syntax_errors_fails_without_output() {
+fn test_compiling_a_file_with_errors_fails_without_output() {
   let directory = std::env::temp_dir().join(format!("lync-test-{}", std::process::id()));
   std::fs::create_dir_all(&directory).unwrap();
   let source = directory.join("broken.lxs");
@@ -242,6 +261,25 @@ fn test_compiling_a_file_with_syntax_errors_fails_without_output() {
     errors,
     format!(
       "error: {source_path}:1:15: Unexpected `;`, expected an expression\nerror: {source_path}:2:18: Expected `;` after this\n"
+    )
+  );
+
+  // Errors that aren't about syntax say where they are too, also in imported files
+  let library = directory.join("library.lxs");
+  std::fs::write(&library, "function f() {\n  nope();\n}\n").unwrap();
+  std::fs::write(
+    &source,
+    "import { f } from \"./library.lxs\";\non loaded {\n  f(a);\n}\n",
+  )
+  .unwrap();
+  let (is_success, _, errors) = lync(&["-c", source_path]);
+  assert!(!is_success);
+  let [source_file, library_file] =
+    [&source, &library].map(|path| path.canonicalize().unwrap().display().to_string());
+  assert_eq!(
+    errors,
+    format!(
+      "error: {source_file}:3:5: In `on loaded`: Undefined identifier `a`\nerror: {library_file}:2:3: In function `f`: Undefined function `nope`\n"
     )
   );
 

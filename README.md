@@ -9,14 +9,14 @@ NOTE: This project is in early development and is still work in progress. Expect
 ```js
 // Familiar syntax to web-devs
 on loaded {
-  console.log("Hello, world!");
+  log("Hello, world!");
 }
 
 // In-language standard library definition
-#[export_as("console.log")]
-function log(arg) {
+#[export_as("log")]
+function write_to_console(arg) {
   // Raw CatWeb block ID calls
-  #0(#"", arg);
+  #0(#"Log", arg);
 }
 ```
 ### Using UI objects from a site
@@ -59,6 +59,12 @@ function show(text) {
 Event parameters can be left out from the end. Keys are named like in Roblox's [`KeyCode`](https://create.roblox.com/docs/reference/engine/enums/KeyCode), so the 1 key is `key("One")`. As `key` means the keyboard, a UI object can't be imported under that name.
 
 An event can have several `on` blocks, which run in order. Those of imported files come first, and are included even if you only import some of the file's functions. `import { } from "./file.lxs";` imports everything.
+
+CatWeb sends broadcasts, which `message` and `crossSiteMessage` receive, with Roblox's [MessagingService](https://create.roblox.com/docs/reference/engine/classes/MessagingService):
+- They take about 1-2 seconds, and may not arrive at all.
+- A message can be at most 1 kB.
+- The number of messages is limited. All CatWeb sites share the limits, as they belong to the whole Roblox game.
+- The sender also gets their own message, so broadcasting inside `on message` can loop forever.
 
 ### Command line interface
 ```bash

@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::{
@@ -22,6 +23,9 @@ use crate::compiler::Compiler;
 
 mod analysis;
 mod test;
+
+/// How long nothing has to be typed before files are checked again.
+const TYPING_PAUSE: Duration = Duration::from_millis(50);
 
 /// Talk to an editor over stdin and stdout until it disconnects.
 pub fn run() -> Result<(), anyhow::Error> {
@@ -64,27 +68,35 @@ fn serve(connection: Connection) -> Result<(), anyhow::Error> {
   };
   let mut is_outdated = false;
   loop {
-    // Read everything that was typed in the meantime first, instead of checking every version
-    if is_outdated && server.connection.receiver.is_empty() {
-      server.publish_all_diagnostics()?;
-      is_outdated = false;
-    }
-    match server.connection.receiver.recv() {
-      Ok(Message::Request(request)) => {
+    let message = if is_outdated {
+      // Read everything that was typed in the meantime first, instead of checking every version
+      match server.connection.receiver.recv_timeout(TYPING_PAUSE) {
+        Err(error) if error.is_timeout() => {
+          server.publish_all_diagnostics()?;
+          is_outdated = false;
+          continue;
+        }
+        result => result.ok(),
+      }
+    } else {
+      server.connection.receiver.recv().ok()
+    };
+    match message {
+      Some(Message::Request(request)) => {
         if server.connection.handle_shutdown(&request)? {
           return Ok(());
         }
         let response = server.answer(request);
         server.connection.sender.send(response.into())?;
       }
-      Ok(Message::Notification(notification)) => {
+      Some(Message::Notification(notification)) => {
         if notification.method == "exit" {
           return Ok(());
         }
         is_outdated |= server.handle_notification(notification)?;
       }
-      Ok(Message::Response(_)) => {}
-      Err(_) => return Ok(()),
+      Some(Message::Response(_)) => {}
+      None => return Ok(()),
     }
   }
 }

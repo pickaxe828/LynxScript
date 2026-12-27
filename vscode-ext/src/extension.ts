@@ -42,7 +42,12 @@ function enqueue(action: () => Promise<void>) {
 async function stop() {
   const stopped = client;
   client = undefined;
-  await stopped?.dispose();
+  try {
+    await stopped?.dispose();
+  } catch (error) {
+    // Clients that failed to start can't be stopped, which shouldn't keep a new one from starting
+    console.error("LynxScript language server:", error);
+  }
 }
 
 async function start() {

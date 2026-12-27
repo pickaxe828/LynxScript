@@ -79,7 +79,7 @@ fn compile(path: &str, output: Option<&str>) -> Result<ExitCode, anyhow::Error> 
     Ok(program) => program,
     Err(errors) => {
       for error in errors {
-        eprintln!("error: {}", error.full_message);
+        eprintln!("error: {}", error);
       }
       return Ok(ExitCode::FAILURE);
     }

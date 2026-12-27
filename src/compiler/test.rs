@@ -763,16 +763,16 @@ mod compiler_tests {
     for (input, expected) in [
       (
         "on message(a, b, c, d) { }",
-        "In `on message` at 2:1: Too many event parameters: found 4, but the event only provides `content`, `senderId`, `senderName`",
+        "In `on message`: Too many event parameters: found 4, but the event only provides `content`, `senderId`, `senderName`",
       ),
       (
         "on key(\"E\").pressed(name) { }",
-        "In `on key(\"E\").pressed` at 2:1: Too many event parameters: found 1, but the event doesn't provide any values",
+        "In `on key(\"E\").pressed`: Too many event parameters: found 1, but the event doesn't provide any values",
       ),
       ("on loaded(_) { }", "the event doesn't provide any values"),
       (
         "on message(a, _, a) { }",
-        "In `on message` at 2:1: Duplicate event parameter `a`",
+        "In `on message`: Duplicate event parameter `a`",
       ),
     ] {
       let error = event_error(input);
@@ -785,7 +785,7 @@ mod compiler_tests {
     for (input, expected) in [
       (
         "on started { }",
-        "In `on started` at 2:1: Unknown event `started`, expected `loaded`, `message`, `crossSiteMessage` or `donation`",
+        "In `on started`: Unknown event `started`, expected `loaded`, `message`, `crossSiteMessage` or `donation`",
       ),
       (
         "on title.clicked { }",

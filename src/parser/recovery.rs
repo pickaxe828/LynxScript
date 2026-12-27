@@ -278,9 +278,8 @@ impl Recovery<'_> {
         |builder, pairs: Pairs<Rule>| builder.build_function(pairs),
       )
     } else {
-      let position = self.span(start).start;
       self.parse_piece(Rule::SingleEventHeader, start..end, |builder, pairs| {
-        builder.build_event_handler(pairs, position)
+        builder.build_event_handler(pairs)
       })
     };
 

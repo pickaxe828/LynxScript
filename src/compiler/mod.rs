@@ -293,22 +293,11 @@ impl Compiler {
       event: declared,
       parameters,
       body,
-      position,
     } = &handler.declaration;
     self.current_module = handler.module;
     let Module { path, scope, .. } = &self.modules[handler.module];
     let (path, module_scope) = (path.clone(), *scope);
-    let context = format!(
-      "In `on {}` at {}",
-      declared,
-      Location {
-        path: path.clone(),
-        span: Span {
-          start: *position,
-          end: *position
-        }
-      }
-    );
+    let context = format!("In `on {declared}`");
 
     let event = events::find_or_explain(&declared.name.value, declared.target_kind())
       .at(declared.name.span)

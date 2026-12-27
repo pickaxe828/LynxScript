@@ -46,6 +46,12 @@ pub struct Error {
   pub imported_at: Option<Span>,
 }
 
+impl std::fmt::Display for Error {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    write!(f, "{}: {}", self.location, self.full_message)
+  }
+}
+
 /// An error that knows which part of its file it's about, but not which file that is.
 #[derive(Debug)]
 pub struct Located {
