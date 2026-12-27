@@ -87,7 +87,7 @@ Other editors can get them from the language server too, by running `lync lsp`. 
 - [x] Raw CatWeb block ID calls
 - [x] In-language standard library implementation
 - [x] Language server (errors while typing, names of event parameters)
-- [ ] Import statement (modules and site JSON UI objects)
+- [x] Import statement (modules and site JSON UI objects)
 - [ ] Arbitary expression compilation (binary, boolean)
 - [ ] Return statements
 - [ ] If statements
