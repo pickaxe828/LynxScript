@@ -2,7 +2,7 @@
   "name": "lynxscript",
   "displayName": "LynxScript",
   "description": "LynxScript language support",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "Pickaxe828",
   "repository": {
     "url": "https://github.com/pickaxe828/LynxScript"
