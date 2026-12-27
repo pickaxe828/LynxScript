@@ -5,9 +5,9 @@ program = { SOI ~ ImportStatementList ~ TopLevelMainBlock ~ EOI }
 
 ImportStatementList = { ImportStatement* }
 
-ImportStatement = { "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ "from" ~ string_literal ~ ";" }
+ImportStatement = { &Keyword ~ "import" ~ "{" ~ IdentifierList ~ "}" ~ SiteKeyword? ~ &ContextualKeyword ~ "from" ~ string_literal ~ ";" }
 IdentifierList = { (Identifier ~ ",")* ~ Identifier? }
-SiteKeyword = { "site" }
+SiteKeyword = { &ContextualKeyword ~ "site" }
 
 TopLevelMainBlock = _{
   Item*
@@ -24,7 +24,7 @@ ExpressionStatement = { Expression ~ ";" }
 
 AssignmentStatement = { LetStatement | ReassignmentStatement }
 
-LetStatement = { "let" ~ Identifier ~ "=" ~ Expression ~ ";" }
+LetStatement = { &Keyword ~ "let" ~ Identifier ~ "=" ~ Expression ~ ";" }
 
 ReassignmentStatement = { Expression ~ "=" ~ Expression ~ ";" }
 
@@ -33,7 +33,7 @@ Item = _{ Attribute | FunctionDeclaration }
 Attribute = { "#[" ~ #attr_name = Identifier ~ ("(" ~ #attr_content = string_literal ~ ")")? ~ "]" }
 
 FunctionDeclaration = {
-  "function" ~ (Identifier) ~ "(" ~ (Expression)? ~ ")" ~ Block
+  &Keyword ~ "function" ~ (Identifier) ~ "(" ~ (Expression)? ~ ")" ~ Block
 }
 
 Block = { "{" ~ StatementList ~ "}" }
@@ -63,8 +63,12 @@ PrimaryExpression = _{
 CWScriptBlockID = ${ "#" ~ ASCII_DIGIT+ }
 
 // Reserved words, which can't be used as names.
-// `site` and `from` are only special inside import statements, so they stay usable.
+// Rules that match a keyword check `&Keyword` (or `&ContextualKeyword`) first, so that the word
+// must end there. They can't use `!IdentifierChar` themselves, because pest would skip whitespace
+// before it.
 Keyword = @{ ("import" | "function" | "let" | "true" | "false") ~ !IdentifierChar }
+// Only special inside import statements, so they stay usable as names.
+ContextualKeyword = @{ ("site" | "from") ~ !IdentifierChar }
 IdentifierChar = _{ ASCII_ALPHANUMERIC | "_" }
 
 Identifier = @{

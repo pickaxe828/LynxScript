@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod parser_tests {
-  use crate::parser::Parser;
+  use crate::parser::{Expression, Item, Literal, Parser, Statement};
   use insta::assert_debug_snapshot;
 
   #[test]
@@ -52,6 +52,58 @@ mod parser_tests {
     ] {
       let input = format!("function {name}({name}) {{ #0({name}); }}");
       assert!(Parser.parse_program_from_str(&input).is_ok(), "{input}");
+    }
+  }
+
+  #[test]
+  fn test_statement_can_start_with_a_name_containing_let() {
+    let program = Parser
+      .parse_program_from_str("function f() { letter = 1; }")
+      .unwrap();
+    let Item::FunctionDeclaration(function) = &program.main_block[0] else {
+      panic!("Expected a function declaration");
+    };
+    assert_eq!(
+      function.body,
+      [Statement::Assignment {
+        lhs: Expression::Identifier("letter".to_string()),
+        rhs: Expression::Literal(Literal::Integer("1".to_string())),
+      }]
+    );
+  }
+
+  #[test]
+  fn test_keywords_must_end_before_the_next_word() {
+    for input in [
+      "functionfoo() { }",
+      "function1() { }",
+      "function_() { }",
+      "importa { a } from \"./a.lxs\";",
+      "import { a } sitefrom \"./site.json\";",
+      "import { a } site_ from \"./site.json\";",
+      "import { a } froms \"./a.lxs\";",
+    ] {
+      assert!(Parser.parse_program_from_str(input).is_err(), "{input}");
+    }
+  }
+
+  #[test]
+  fn test_keywords_can_be_followed_by_symbols_or_whitespace() {
+    for (input, is_site) in [
+      ("import {a}from\"./a.lxs\";", false),
+      ("import{a}from\"./a.lxs\";", false),
+      ("import { a }site from\"./a.lxs\";", true),
+      ("import { site, from } site\nfrom \"./a.lxs\";", true),
+    ] {
+      let program = Parser.parse_program_from_str(input).unwrap();
+      assert_eq!(program.import_statements[0].path, "./a.lxs", "{input}");
+      assert_eq!(program.import_statements[0].is_site, is_site, "{input}");
+    }
+    for input in [
+      "function\tf() { let\n  x = 1; }",
+      "function// comment\nf() { let// comment\nx = 1; }",
+    ] {
+      assert!(Parser.parse_program_from_str(input).is_ok(), "{input}");
     }
   }
 
