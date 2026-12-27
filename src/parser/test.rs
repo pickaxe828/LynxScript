@@ -86,8 +86,9 @@ mod parser_tests {
       "function1() { }",
       "function_() { }",
       "importa { a } from \"./a.lxs\";",
-      "import { a } sitefrom \"./site.json\";",
-      "import { a } site_ from \"./site.json\";",
+      "importsite { a } from \"./site.json\";",
+      "import site_ { a } from \"./site.json\";",
+      "import { a } site from \"./site.json\";",
       "import { a } froms \"./a.lxs\";",
       "onloaded { }",
     ] {
@@ -100,8 +101,8 @@ mod parser_tests {
     for (input, is_site) in [
       ("import {a}from\"./a.lxs\";", false),
       ("import{a}from\"./a.lxs\";", false),
-      ("import { a }site from\"./a.lxs\";", true),
-      ("import { site, from } site\nfrom \"./a.lxs\";", true),
+      ("import site{a}from\"./a.lxs\";", true),
+      ("import site\n{ site, from } from \"./a.lxs\";", true),
     ] {
       let program = Parser.parse_program_from_str(input).unwrap();
       assert_eq!(
@@ -333,8 +334,8 @@ on message(one, two) {
         reserved("2:3", "on"),
       ),
       (
-        "import { on } site from \"./site.json\";",
-        reserved("1:10", "on") + ". Rename the UI object in CatWeb",
+        "import site { on } from \"./site.json\";",
+        reserved("1:15", "on") + ". Rename the UI object in CatWeb",
       ),
       // Reserved words where they belong
       (
@@ -405,7 +406,7 @@ on message(one, two) {
 
   #[test]
   fn test_half_finished_code_is_an_error_not_a_panic() {
-    let file = r#"import { a, b, } site from "./ä.json"; // c
+    let file = r#"import site { a, b, } from "./ä.json"; // c
 #[export_as("x")] function f(a, b) { #0(#"L", -a + (b * 1.5), true).c; let x = "😀"; }
 on key("E").pressed(name) { f(name)(1); a = !b; } // d"#;
     for (end, _) in file.char_indices() {

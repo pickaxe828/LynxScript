@@ -1,5 +1,5 @@
 import { from_first } from "./first.lxs";
-import { title } site from "../site.json";
+import site { title } from "../site.json";
 
 on title.pressed { log("second"); }
 

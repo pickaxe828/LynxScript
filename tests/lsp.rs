@@ -135,7 +135,7 @@ fn test_editing_a_file() {
   let mut editor = Editor::start();
   // Not on the disk, but its imports are still relative to it
   let uri = fixture("näme with space.lxs");
-  let import = "import { title } site from \"./site.json\";";
+  let import = "import site { title } from \"./site.json\";";
   editor.open(&uri, &format!("{import}\non message(_, 😀) {{ }}"));
   let errors = editor.diagnostics(&uri);
   assert_eq!(errors.len(), 1, "{errors:?}");
