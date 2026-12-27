@@ -45,34 +45,33 @@ fn main() -> ExitCode {
     .expect("Threads should be available")
     .join();
   match result {
-    Ok(Ok(true)) => ExitCode::SUCCESS,
+    Ok(Ok(exit_code)) => exit_code,
     Ok(Err(error)) => {
       eprintln!("error: {:#}", error);
       ExitCode::FAILURE
     }
-    // What went wrong has been printed already
-    Ok(Ok(false)) | Err(_) => ExitCode::FAILURE,
+    // The panic has been printed already
+    Err(_) => ExitCode::FAILURE,
   }
 }
 
-/// Do what the arguments ask for. Returns whether that worked, unless there is an error to print.
-fn run(args: Args) -> Result<bool, anyhow::Error> {
+fn run(args: Args) -> Result<ExitCode, anyhow::Error> {
   match (args.command, args.compile) {
-    (Some(Command::Lsp), _) => lsp::run().map(|()| true),
+    (Some(Command::Lsp), _) => lsp::run().map(|()| ExitCode::SUCCESS),
     (None, Some(input)) => compile(&input, args.output.as_deref()),
     (None, None) => unreachable!("The input file is required without a command"),
   }
 }
 
-/// Compile a file. Returns whether that worked, after printing what is wrong with the file.
-fn compile(path: &str, output: Option<&str>) -> Result<bool, anyhow::Error> {
+/// Compile a file, printing everything that is wrong with it.
+fn compile(path: &str, output: Option<&str>) -> Result<ExitCode, anyhow::Error> {
   let input = std::fs::read_to_string(path).with_context(|| format!("Failed to read {}", path))?;
   let parsed = parser::Parser::new().parse_with_recovery(&input);
   for error in &parsed.errors {
     eprintln!("error: {}:{}", path, error);
   }
   if !parsed.errors.is_empty() {
-    return Ok(false);
+    return Ok(ExitCode::FAILURE);
   }
 
   let mut compiler = compiler::Compiler::new_for_file(parsed.program, path.as_ref());
@@ -86,7 +85,7 @@ fn compile(path: &str, output: Option<&str>) -> Result<bool, anyhow::Error> {
       for error in errors {
         eprintln!("error: {}", error.full_message);
       }
-      return Ok(false);
+      return Ok(ExitCode::FAILURE);
     }
   };
   let generator = codegen::CWBlockScriptGenerator::new();
@@ -100,5 +99,5 @@ fn compile(path: &str, output: Option<&str>) -> Result<bool, anyhow::Error> {
       println!("{}", script);
     }
   };
-  Ok(true)
+  Ok(ExitCode::SUCCESS)
 }

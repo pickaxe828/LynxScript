@@ -83,7 +83,7 @@ impl CWBlockScriptGenerator {
           width,
         })
       }
-      Item::Event { id, target, body } => json::CodeCard::Event(json::Event {
+      Item::Handler { id, target, body } => json::CodeCard::Event(json::Event {
         text: self.generate_event_text(&id, target),
         id,
         actions: self.generate_body(body),

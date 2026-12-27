@@ -52,7 +52,7 @@ pub enum Item {
     parameters: Vec<Variable>, // FIXME: Variables only
     body: Vec<Statement>,
   },
-  Event {
+  Handler {
     /// CatWeb's ID of the event
     id: String,
     /// UI object or key the event belongs to, if it needs one

@@ -325,7 +325,7 @@ impl Compiler {
     self.declare_event_parameters(scope, event, parameters, &context);
     let body = self.compile_body(scope, body, &context);
 
-    Some(codegen::Item::Event {
+    Some(codegen::Item::Handler {
       id: event?.id.to_string(),
       target: target?,
       body,

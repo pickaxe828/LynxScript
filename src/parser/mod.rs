@@ -48,7 +48,7 @@ pub struct FunctionDeclaration {
 /// An `on` block.
 #[derive(Debug, PartialEq, Clone)]
 pub struct EventHandler {
-  pub event: Event,
+  pub event: EventReference,
   /// Names for the values the event provides, where `_` skips one.
   pub parameters: Vec<Identifier>,
   pub body: Vec<Statement>,
@@ -58,7 +58,7 @@ pub struct EventHandler {
 
 /// The event an `on` block handles, which may not exist.
 #[derive(Debug, PartialEq, Clone)]
-pub struct Event {
+pub struct EventReference {
   pub target: Option<EventTarget>,
   pub name: Identifier,
 }
@@ -72,7 +72,7 @@ pub enum EventTarget {
   AnyKey,
 }
 
-impl Event {
+impl EventReference {
   pub fn target_kind(&self) -> events::Target {
     match self.target {
       None => events::Target::None,
@@ -83,7 +83,7 @@ impl Event {
   }
 }
 
-impl std::fmt::Display for Event {
+impl std::fmt::Display for EventReference {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match &self.target {
       None => {}
@@ -266,6 +266,11 @@ fn push_item(program: &mut Program, item: Item) -> Result<(), SyntaxError> {
   result
 }
 
+/// Get the contents of a string literal.
+fn unquote(literal: &str) -> String {
+  literal[1..literal.len() - 1].to_string()
+}
+
 /// Turns pest's pairs into a syntax tree.
 struct Builder<'a> {
   lines: &'a Lines,
@@ -324,7 +329,7 @@ impl Builder<'_> {
       .as_str();
     let content = inner
       .find_first_tagged("attr_content")
-      .map(|content| content.as_str().trim_matches('"').to_string());
+      .map(|content| unquote(content.as_str()));
     let attribute = match name {
       "inline" => Attribute::Inline,
       "export_as" => Attribute::ExportAs(content.unwrap_or(name.to_string())),
@@ -390,7 +395,7 @@ impl Builder<'_> {
     }))
   }
 
-  fn build_event(&self, input: Pair<Rule>) -> Result<Event, SyntaxError> {
+  fn build_event(&self, input: Pair<Rule>) -> Result<EventReference, SyntaxError> {
     let mut inner = input.into_inner();
     let first = self.build_identifier(&inner.next().expect("Event should start with a name"));
     let mut key = None;
@@ -420,11 +425,11 @@ impl Builder<'_> {
         });
       }
       return Ok(match name {
-        Some(name) => Event {
+        Some(name) => EventReference {
           target: Some(EventTarget::UIObject(first)),
           name,
         },
-        None => Event {
+        None => EventReference {
           target: None,
           name: first,
         },
@@ -436,7 +441,7 @@ impl Builder<'_> {
           .to_string(),
       span: first.span,
     })?;
-    Ok(Event {
+    Ok(EventReference {
       target: Some(key.map_or(EventTarget::AnyKey, EventTarget::Key)),
       name,
     })
@@ -480,15 +485,12 @@ impl Builder<'_> {
   fn build_primary(&self, input: Pair<Rule>, depth: usize) -> Result<Expression, SyntaxError> {
     let span = self.span(&input);
     let text = input.as_str();
-    let without_quotes = |text: &str| text[1..text.len() - 1].to_string();
     let kind = match input.as_rule() {
       Rule::Expression => return self.build_expression(input, depth),
       Rule::CWScriptBlockID => ExpressionKind::CWScriptBlockID(text[1..].to_string()),
       Rule::Identifier => ExpressionKind::Identifier(text.to_string()),
-      Rule::raw_string_literal => {
-        ExpressionKind::Literal(Literal::RawString(without_quotes(&text[1..])))
-      }
-      Rule::string_literal => ExpressionKind::Literal(Literal::String(without_quotes(text))),
+      Rule::raw_string_literal => ExpressionKind::Literal(Literal::RawString(unquote(&text[1..]))),
+      Rule::string_literal => ExpressionKind::Literal(Literal::String(unquote(text))),
       Rule::float_literal => ExpressionKind::Literal(Literal::Float(text.to_string())),
       Rule::number_literal => ExpressionKind::Literal(Literal::Integer(text.to_string())),
       Rule::boolean_literal => ExpressionKind::Literal(Literal::Bool(text == "true")),
@@ -640,7 +642,6 @@ impl Builder<'_> {
   }
 
   fn build_string(&self, input: &Pair<Rule>) -> Spanned<String> {
-    let text = input.as_str();
-    Spanned::new(text[1..text.len() - 1].to_string(), self.span(input))
+    Spanned::new(unquote(input.as_str()), self.span(input))
   }
 }
