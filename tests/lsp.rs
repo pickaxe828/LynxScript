@@ -189,6 +189,19 @@ fn test_unsaved_changes_of_imported_files_are_used() {
 }
 
 #[test]
+fn test_imported_files_that_were_never_saved_are_found() {
+  let mut editor = Editor::start();
+  let library = fixture("deleted/library.lxs");
+  let main = fixture("deleted/main.lxs");
+  editor.open(&library, "function f() { }");
+  assert_eq!(editor.diagnostics(&library), []);
+  editor.open(&main, "import { f } from \"../deleted/./library.lxs\";");
+  assert_eq!(editor.diagnostics(&library), []);
+  assert_eq!(editor.diagnostics(&main), []);
+  editor.stop();
+}
+
+#[test]
 fn test_messages_that_make_no_sense_are_survived() {
   let mut editor = Editor::start();
   editor.notify("textDocument/didOpen", json!({ "nope": 1 }));

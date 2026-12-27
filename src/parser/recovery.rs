@@ -185,11 +185,11 @@ impl Recovery<'_> {
     }
   }
 
-  /// Whether the token starts an import, an attribute, a function or an `on` block, which are all
-  /// reserved words.
+  /// Whether the token starts an import, an attribute, a function or an `on` block. These are all
+  /// reserved words, but someone may still use them as names by mistake.
   fn is_item(&self, index: usize) -> bool {
     match self.text(index) {
-      "import" | "function" | "on" => true,
+      "import" | "function" | "on" => !matches!(self.text(index + 1), "," | "}" | ")"),
       "#" => self.text(index + 1) == "[",
       _ => false,
     }
@@ -370,30 +370,14 @@ impl Recovery<'_> {
     build: impl Fn(&Builder, Pairs<Rule>) -> Result<T, SyntaxError>,
   ) -> Option<T> {
     self.at = piece.end;
-    if let Some(index) = piece.clone().find(|&index| self.is_unclosed(index)) {
-      self.error(self.span(index), "This string is never closed");
-      return None;
-    }
-
-    if rule == Rule::SingleStatement && self.is_item(piece.start) {
-      let message = format!(
-        "{}, it can't be inside a block",
-        self.unexpected(piece.start)
-      );
-      self.error(self.span(piece.start), message);
+    if let Some(error) = self.find_error_before_parsing(rule, &piece) {
+      self.errors.push(error);
       return None;
     }
 
     let start = self.tokens[piece.start].range.start;
-    let end = self.tokens[piece.end - 1].range.end;
-    let text = &self.source[start..end];
-    if let Some(offset) = first_too_nested(text) {
-      let span = self.builder.lines.span(start + offset..start + offset + 1);
-      self.error(span, "Too many parentheses inside each other");
-      return None;
-    }
-
     self.builder.base = start;
+    let text = &self.source[start..self.tokens[piece.end - 1].range.end];
     let error = match Parser::parse(rule, text) {
       Ok(pairs) => {
         return build(&self.builder, pairs)
@@ -402,6 +386,7 @@ impl Recovery<'_> {
       }
       Err(error) => error,
     };
+
     let attempts = error.parse_attempts();
     let offset = match (&attempts, error.location) {
       (Some(attempts), _) => attempts.max_position,
@@ -411,53 +396,136 @@ impl Recovery<'_> {
       .clone()
       .find(|&index| self.tokens[index].range.end > start + offset);
 
-    // The next line may be fine, if this one only misses its semicolon
-    let line_end = match found {
-      None => Some(piece.end),
-      Some(index) if index > piece.start && self.tokens[index].starts_line => Some(index),
-      Some(_) => None,
-    };
-    if let Some(line_end) = line_end
-      && matches!(rule, Rule::SingleStatement | Rule::SingleImport)
-    {
-      let last = self.tokens[line_end - 1].range.clone();
-      let completed = format!("{};", &self.source[start..last.end]);
+    if let Some((end, symbol)) = self.find_missing_end(rule, &piece, found) {
+      let last = self.tokens[end - 1].range.end;
+      let completed = format!("{}{symbol}", &self.source[start..last]);
       if let Ok(pairs) = Parser::parse(rule, &completed) {
-        let span = self.builder.lines.span(last);
-        self.error(span, "Expected `;` after this");
-        self.at = line_end;
-        return build(&self.builder, pairs)
-          .map_err(|error| self.errors.push(error))
-          .ok();
+        self.error(
+          self.span(end - 1),
+          format!("Expected `{symbol}` after this"),
+        );
+        self.at = end;
+        return build(&self.builder, pairs).ok();
       }
     }
 
-    let expected = attempts
-      .and_then(|attempts| {
-        // pest doesn't export the type of these
-        let tokens = attempts.expected_tokens();
-        describe_expected(&tokens.iter().map(ToString::to_string).collect::<Vec<_>>())
-      })
-      .map(|expected| format!("xpected {expected}"));
-    match (found, expected) {
-      (Some(index), _) if self.text(index) == "{" && rule == Rule::SingleStatement => self.error(
-        self.span(index),
-        "Unexpected `{`, only functions and `on` blocks can have a block",
-      ),
-      (Some(index), Some(expected)) => {
-        let message = format!("{}, e{expected}", self.unexpected(index));
-        self.error(self.span(index), message);
-      }
-      (Some(index), None) => self.error(self.span(index), self.unexpected(index)),
-      (None, expected) => {
-        let message = match expected {
-          Some(expected) => format!("E{expected} after this"),
-          None => "This is incomplete".to_string(),
-        };
-        self.error(self.span(piece.end - 1), message);
-      }
-    }
+    let expected = attempts.and_then(|attempts| {
+      // pest doesn't export the type of these
+      let tokens = attempts.expected_tokens();
+      describe_expected(&tokens.iter().map(ToString::to_string).collect::<Vec<_>>())
+    });
+    let error = self.describe_error(rule, piece, found, expected);
+    self.errors.push(error);
     None
+  }
+
+  /// Find what the grammar can't handle, or wouldn't explain well.
+  fn find_error_before_parsing(&self, rule: Rule, piece: &Range<usize>) -> Option<SyntaxError> {
+    if let Some(index) = piece.clone().find(|&index| self.is_unclosed(index)) {
+      return Some(SyntaxError {
+        message: "This string is never closed".to_string(),
+        span: self.span(index),
+      });
+    }
+    if rule == Rule::SingleStatement && self.is_item(piece.start) {
+      return Some(SyntaxError {
+        message: format!(
+          "{}, it can't be inside a block",
+          self.unexpected(piece.start)
+        ),
+        span: self.span(piece.start),
+      });
+    }
+    let start = self.tokens[piece.start].range.start;
+    let end = self.tokens[piece.end - 1].range.end;
+    let offset = start + first_too_nested(&self.source[start..end])?;
+    Some(SyntaxError {
+      message: "Too many parentheses inside each other".to_string(),
+      span: self.builder.lines.span(offset..offset + 1),
+    })
+  }
+
+  /// If a piece may only miss its last symbol, return the end of what comes before the symbol, and
+  /// the symbol. The lines after that may be fine.
+  fn find_missing_end(
+    &self,
+    rule: Rule,
+    piece: &Range<usize>,
+    found: Option<usize>,
+  ) -> Option<(usize, &'static str)> {
+    let end = match found {
+      None => piece.end,
+      Some(index) if index > piece.start && self.tokens[index].starts_line => index,
+      Some(_) => return None,
+    };
+    match rule {
+      Rule::SingleStatement | Rule::SingleImport => Some((end, ";")),
+      Rule::SingleFunctionHeader | Rule::SingleEventHeader => Some((end, ")")),
+      _ => None,
+    }
+  }
+
+  /// Explain why the grammar doesn't accept a piece. `found` is the token where it stopped, if that
+  /// isn't the end.
+  fn describe_error(
+    &self,
+    rule: Rule,
+    piece: Range<usize>,
+    found: Option<usize>,
+    expected: Option<String>,
+  ) -> SyntaxError {
+    if let Some(index) = self.find_reserved_name(rule, &piece, found, expected.as_deref()) {
+      let mut message = format!(
+        "`{}` is a reserved word, so it can't be used as a name",
+        self.text(index)
+      );
+      let is_site = |index: usize| self.text(index - 1) == "}" && self.text(index) == "site";
+      if rule == Rule::SingleImport && (index + 1..piece.end).any(is_site) {
+        message += ". Rename the UI object in CatWeb";
+      }
+      return SyntaxError {
+        message,
+        span: self.span(index),
+      };
+    }
+
+    let message = match (found, expected) {
+      (Some(index), _) if self.text(index) == "{" && rule == Rule::SingleStatement => {
+        "Unexpected `{`, only functions and `on` blocks can have a block".to_string()
+      }
+      (Some(index), Some(expected)) => format!("{}, expected {expected}", self.unexpected(index)),
+      (Some(index), None) => self.unexpected(index),
+      (None, Some(expected)) => format!("Expected {expected} after this"),
+      (None, None) => "This is incomplete".to_string(),
+    };
+    SyntaxError {
+      message,
+      span: self.span(found.unwrap_or(piece.end - 1)),
+    }
+  }
+
+  /// Find the reserved word that made the grammar stop, if it's written where a name should be.
+  fn find_reserved_name(
+    &self,
+    rule: Rule,
+    piece: &Range<usize>,
+    found: Option<usize>,
+    expected: Option<&str>,
+  ) -> Option<usize> {
+    let is_reserved_name = |index: usize| match self.text(index) {
+      // Someone may try to write a function without a name
+      "function" if rule == Rule::SingleStatement => self.text(index + 1) != "(",
+      "import" | "function" | "let" | "on" => true,
+      // These are fine in expressions, where the grammar expects something else after them
+      "true" | "false" => matches!(expected, None | Some("a name")),
+      _ => false,
+    };
+    // The grammar only notices some reserved words after reading them
+    let stopped_at = found.unwrap_or(piece.end);
+    [stopped_at, stopped_at - 1]
+      .into_iter()
+      .filter(|index| (piece.start + 1..piece.end).contains(index))
+      .find(|&index| is_reserved_name(index))
   }
 }
 

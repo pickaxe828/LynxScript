@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::vec;
 
 use crate::codegen;
@@ -64,6 +64,16 @@ struct ModuleImport {
   /// Imports every function if empty.
   identifiers: Vec<parser::Identifier>,
   path_span: Span,
+}
+
+/// A module that is in `Compiler::modules`, but whose imports aren't yet.
+struct LoadingModule {
+  index: usize,
+  /// Directory that the imports are relative to.
+  base_dir: PathBuf,
+  /// Imports that are left to load.
+  imports: vec::IntoIter<parser::ImportStatement>,
+  handlers: Vec<EventHandler>,
 }
 
 /// Index of the compiled file in `Compiler::modules`.
@@ -397,23 +407,25 @@ impl Compiler {
       } else {
         format!("only provides {}", provided.join(", "))
       };
-      let error = Err::<(), _>(anyhow::anyhow!(
+      let error = anyhow::anyhow!(
         "Too many event parameters: found {}, but the event {}",
         names.len(),
         provided
-      ));
-      if let Err(error) = error.at(first.span.to(last.span)) {
-        self.report(Some(context), error);
-      }
+      );
+      let span = first.span.to(last.span);
+      self.report(Some(context), Located::new(span, error));
     }
 
-    // Declared even if the event doesn't provide it, so that using it isn't another error
+    // Declared even if the event doesn't provide it, so that using it isn't another error. Its own
+    // name is as good as any then, as the script won't be compiled.
     let provided = event.map_or(&[][..], |event| event.parameters);
     for (index, name) in names.iter().enumerate() {
       if name.value == "_" {
         continue;
       }
-      let variable = provided.get(index).map_or("", |value| value.variable);
+      let variable = provided
+        .get(index)
+        .map_or(name.value.as_str(), |value| value.variable);
       let result = self
         .symbol_table
         .add_named_variable(scope, &name.value, variable)
@@ -449,7 +461,7 @@ impl Compiler {
       imported_at: None,
       is_missing_names: self.is_partial,
     };
-    self.add_module(root, program, &self.base_dir.clone());
+    self.load_modules(root, program);
 
     let mut imported = Vec::new();
     for index in 0..self.modules.len() {
@@ -462,15 +474,25 @@ impl Compiler {
       } = self.modules[index].clone();
       for function in functions {
         let span = self.functions[function].declaration.name.span;
-        if let Err(error) = self.declare_function(scope, function).at(span) {
+        if let Err(error) = self
+          .symbol_table
+          .declare(
+            scope,
+            &self.functions[function].name,
+            SymbolType::Function { index: function },
+          )
+          .at(span)
+        {
           self.report(None, error);
         }
       }
       for import in imports {
         for (function, span) in self.select_functions(&import) {
+          let name = &self.functions[function].name;
           let result = self
-            .declare_function(scope, function)
-            .with_context(|| format!("Failed to import `{}`", self.functions[function].name));
+            .symbol_table
+            .declare(scope, name, SymbolType::Function { index: function })
+            .with_context(|| format!("Failed to import `{name}`"));
           if let Err(error) = result.at(span) {
             self.report(None, error);
           }
@@ -486,24 +508,6 @@ impl Compiler {
     for index in imported {
       self.use_function(index);
     }
-  }
-
-  /// Make a function callable from a module. Declaring the same function again does nothing.
-  fn declare_function(
-    &mut self,
-    scope: symbol_table::ScopeId,
-    index: usize,
-  ) -> Result<(), anyhow::Error> {
-    let name = &self.functions[index].name;
-    let symbol_type = SymbolType::Function { index };
-    let already_declared = self
-      .symbol_table
-      .find_in_scope(scope, name)
-      .is_some_and(|symbol| symbol.symbol_type == symbol_type);
-    if !already_declared {
-      self.symbol_table.add_symbol(scope, name, symbol_type)?;
-    }
-    Ok(())
   }
 
   /// Include a function in the compiled script and return its name there.
@@ -536,8 +540,28 @@ impl Compiler {
     }
   }
 
-  fn canonical_path(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+  /// The path that identifies a file, whether it exists or not.
+  pub fn canonical_path(path: &Path) -> PathBuf {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+      return canonical;
+    }
+    // Editors can have files open that aren't saved or were deleted
+    if let (Some(directory), Some(name)) = (path.parent(), path.file_name())
+      && let Ok(directory) = std::fs::canonicalize(directory)
+    {
+      return directory.join(name);
+    }
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+      match component {
+        Component::CurDir => {}
+        Component::ParentDir if normalized.file_name().is_some() => {
+          normalized.pop();
+        }
+        _ => normalized.push(component),
+      }
+    }
+    normalized
   }
 
   fn read_file(&self, path: &Path) -> Result<String, anyhow::Error> {
@@ -549,21 +573,64 @@ impl Compiler {
     Ok(std::fs::read_to_string(path)?)
   }
 
-  /// Load a module that `importer` imports and everything that it imports itself, unless that was
-  /// done already. Returns the module's index.
+  /// Load the compiled file and everything that it imports.
+  fn load_modules(&mut self, root: Module, program: parser::Program) {
+    // The importers of the module at the end, from the outside in. Not on the call stack, which
+    // long chains of imports would fill up.
+    let mut loading = vec![self.add_module(root, program, self.base_dir.clone())];
+    while let Some(LoadingModule {
+      index,
+      base_dir,
+      imports,
+      handlers,
+    }) = loading.last_mut()
+    {
+      let index = *index;
+      self.current_module = index;
+      let Some(import) = imports.next() else {
+        // After the handlers of everything that it imports
+        self.event_handlers.append(handlers);
+        loading.pop();
+        continue;
+      };
+
+      let path = self.resolve_import_path(base_dir, &import.path.value);
+      let result = if import.is_site {
+        self.import_site_objects(self.modules[index].scope, &path, &import)
+      } else {
+        self
+          .load_module(index, &path, import.path.span)
+          .map(|(module, started)| {
+            loading.extend(started);
+            self.modules[index].imports.push(ModuleImport {
+              module,
+              identifiers: import.identifiers,
+              path_span: import.path.span,
+            });
+          })
+      };
+      if let Err(error) = result.at(import.path.span) {
+        self.modules[index].is_missing_names = true;
+        self.report(None, error);
+      }
+    }
+  }
+
+  /// Load a module that `importer` imports, unless that was done already. Returns the module's
+  /// index, and the rest of the work if it wasn't loaded yet.
   fn load_module(
     &mut self,
     importer: usize,
     path: &Path,
     path_span: Span,
-  ) -> Result<usize, anyhow::Error> {
+  ) -> Result<(usize, Option<LoadingModule>), anyhow::Error> {
     let canonical = Self::canonical_path(path);
     if let Some(index) = self
       .modules
       .iter()
       .position(|module| module.path.as_ref() == Some(&canonical))
     {
-      return Ok(index);
+      return Ok((index, None));
     }
 
     let input = self
@@ -585,13 +652,18 @@ impl Compiler {
       imported_at: self.modules[importer].imported_at.or(Some(path_span)),
       is_missing_names: false,
     };
-    Ok(self.add_module(module, program, &base_dir))
+    let loading = self.add_module(module, program, base_dir);
+    Ok((loading.index, Some(loading)))
   }
 
-  /// Add a module with the contents of `program`, and everything that it imports.
-  fn add_module(&mut self, module: Module, program: parser::Program, base_dir: &Path) -> usize {
+  /// Add a module with the contents of `program`, but without what it imports.
+  fn add_module(
+    &mut self,
+    module: Module,
+    program: parser::Program,
+    base_dir: PathBuf,
+  ) -> LoadingModule {
     let index = self.modules.len();
-    let scope = module.scope;
     // Added before its imports are loaded, so that modules can import each other
     self.modules.push(module);
 
@@ -624,38 +696,22 @@ impl Compiler {
       }
     }
 
-    for import in program.import_statements {
-      let import_path = self.resolve_import_path(base_dir, &import.path.value);
-      let result = if import.is_site {
-        self.import_site_objects(scope, &import_path, &import)
-      } else {
-        self
-          .load_module(index, &import_path, import.path.span)
-          .map(|module| {
-            self.modules[index].imports.push(ModuleImport {
-              module,
-              identifiers: import.identifiers,
-              path_span: import.path.span,
-            });
-          })
-      };
-      // Loading a module changes the current one
-      self.current_module = index;
-      if let Err(error) = result.at(import.path.span) {
-        self.modules[index].is_missing_names = true;
-        self.report(None, error);
-      }
+    LoadingModule {
+      index,
+      base_dir,
+      imports: program.import_statements.into_iter(),
+      handlers,
     }
-
-    self.event_handlers.append(&mut handlers);
-    index
   }
 
   /// Find the functions an import asks for, in the order the module declares them, with the part
   /// of the import that asks for them. Reports the ones that don't exist.
   fn select_functions(&mut self, import: &ModuleImport) -> Vec<(usize, Span)> {
     let functions = self.modules[import.module].functions.clone();
+    // In a file with syntax errors, a function may be in a part that's missing
+    let may_be_missing = import.module == ROOT_MODULE && self.is_partial;
     if import.identifiers.is_empty() {
+      self.modules[self.current_module].is_missing_names |= may_be_missing;
       return functions
         .into_iter()
         .map(|function| (function, import.path_span))
@@ -673,18 +729,17 @@ impl Compiler {
         Some((function, identifier.span))
       })
       .collect();
-    // In a file with syntax errors, the function may be in a part that's missing
-    let may_be_missing = import.module == ROOT_MODULE && self.is_partial;
     for identifier in &import.identifiers {
       let is_selected = selected
         .iter()
         .any(|&(function, _)| self.functions[function].name == identifier.value);
-      if !is_selected && !may_be_missing {
-        self.modules[self.current_module].is_missing_names = true;
-        let error = Err::<(), _>(anyhow::anyhow!("Missing imports: {}", identifier.value));
-        if let Err(error) = error.at(identifier.span) {
-          self.report(None, error);
-        }
+      if is_selected {
+        continue;
+      }
+      self.modules[self.current_module].is_missing_names = true;
+      if !may_be_missing {
+        let error = anyhow::anyhow!("Missing imports: {}", identifier.value);
+        self.report(None, Located::new(identifier.span, error));
       }
     }
     selected
@@ -739,15 +794,7 @@ impl Compiler {
       globalid: globalid.to_string(),
     };
 
-    // The same UI object may be imported twice
-    let already_imported = self
-      .symbol_table
-      .find_in_scope(scope, name)
-      .is_some_and(|symbol| symbol.symbol_type == symbol_type);
-    if !already_imported {
-      self.symbol_table.add_symbol(scope, name, symbol_type)?;
-    }
-    Ok(())
+    self.symbol_table.declare(scope, name, symbol_type)
   }
 
   /// Compile an expression. The error is about the smallest expression that causes it.
@@ -947,10 +994,8 @@ impl Compiler {
         anyhow::bail!("Calling the result of a call is not supported yet")
       }
       _ => {
-        let error = Err(anyhow::anyhow!(
-          "Only functions and block IDs can be called"
-        ));
-        Ok(error.at(function.span)?)
+        let error = anyhow::anyhow!("Only functions and block IDs can be called");
+        Err(Located::new(function.span, error).into())
       }
     }
   }

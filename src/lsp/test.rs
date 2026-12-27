@@ -85,6 +85,12 @@ mod lsp_tests {
       "on message(a) { f(\"",
       "on message(a) {",
       "on message(a)",
+      "on message(a",
+      "on message(a\n",
+      "on message(a {",
+      "on message(a { f(a); }",
+      "on message(a\n  f(a);\n}",
+      "on message(a\n\nfunction f() { }",
       "on message(a) { }\nfunction f( {",
       "on message(a) { }\n)))",
     ] {
@@ -237,6 +243,43 @@ on key("1").pressed { }
   }
 
   #[test]
+  fn test_names_from_a_broken_file_are_fine_in_files_that_import_each_other() {
+    let library = fixture("cycle_library.lxs");
+    for import in ["{ root_function }", "{ }"] {
+      let open_files = HashMap::from([(
+        library.clone(),
+        format!("import {import} from \"./cycle.lxs\"; function helper() {{ root_function(); }}"),
+      )]);
+      let text = "import { } from \"./cycle_library.lxs\";\non loaded { helper(); }\nfunction root_function { }";
+      let errors = check(text, Some(&fixture("cycle.lxs")), open_files);
+      assert_eq!(
+        errors,
+        ["2:9-2:22 error: Expected `(` after this"],
+        "{import}"
+      );
+    }
+  }
+
+  #[test]
+  fn test_long_chains_of_imports() {
+    let name = |index: usize| fixture(&format!("chain_{index}.lxs"));
+    let last = 3_000;
+    let open_files = (0..=last)
+      .map(|index| {
+        let text = match index {
+          _ if index == last => "function f() { nope(); }\non loaded { nope(); }".to_string(),
+          _ => format!("import {{ f }} from \"./chain_{}.lxs\";", index + 1),
+        };
+        (name(index), text)
+      })
+      .collect();
+    let text = "import { } from \"./chain_0.lxs\";";
+    let errors = check(text, Some(&fixture("chain.lxs")), open_files);
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].starts_with("0:16-0:31 error: "), "{errors:?}");
+  }
+
+  #[test]
   fn test_libraries_and_empty_files_have_no_errors() {
     for text in [
       "",
@@ -288,13 +331,41 @@ on title.pressed { #99999999999999999999(a + b, title); f + f; } // d"#;
         hints(&text);
       }
     }
-    let deepest = format!("function f(a) {{ a{}; }}", " + a".repeat(254));
-    assert_eq!(diagnostics(&deepest).len(), 1);
-    let nested = format!(
-      "function f(a) {{ {}a{}; }}",
-      "f(".repeat(64),
-      ")".repeat(64)
-    );
-    assert_eq!(diagnostics(&nested).len(), 1);
+  }
+
+  #[test]
+  fn test_the_deepest_code_fits_on_the_stack() {
+    let check = || {
+      let nested = |open: &str, count: usize, inside: &str| {
+        format!("{}{inside}{}", open.repeat(count), ")".repeat(count))
+      };
+      let chain = |count: usize| format!("a{}", " + a".repeat(count));
+      for (code, expected_errors) in [
+        // Extra parentheses don't mean anything
+        (format!("f({});", nested("(", 999, "a")), 0),
+        (format!("{};", nested("f(", 1000, "a")), 1),
+        (format!("{};", nested("f(", 1000, &chain(1900))), 1),
+        (format!("{};", nested("a + (", 1000, &chain(1900))), 1),
+        (format!("f({});", nested("-(", 999, &chain(1900))), 1),
+        (format!("{};", chain(3990)), 1),
+        (format!("a{};", ", a".repeat(3990)), 1),
+        (format!("{}a;", "-".repeat(3990)), 1),
+        (format!("f(){};", "(1)".repeat(3990)), 1),
+      ] {
+        let errors = diagnostics(&format!("function f(a) {{ {code} }}"));
+        assert_eq!(errors.len(), expected_errors, "{}", &code[..10]);
+        // Errors of the compiler, so the parser didn't stop at a limit
+        for error in errors {
+          assert!(!error.contains("Too many"), "{error}");
+          assert!(!error.contains("too long"), "{error}");
+        }
+      }
+    };
+    std::thread::Builder::new()
+      .stack_size(crate::parser::STACK_SIZE / 2)
+      .spawn(check)
+      .unwrap()
+      .join()
+      .unwrap();
   }
 }

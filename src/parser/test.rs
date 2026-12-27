@@ -307,6 +307,79 @@ on message(one, two) {
   }
 
   #[test]
+  fn test_reserved_words_as_names_are_explained() {
+    let reserved = |place: &str, word: &str| {
+      format!("{place} [{word}] `{word}` is a reserved word, so it can't be used as a name")
+    };
+    for (input, expected) in [
+      ("function on() { }", reserved("1:10", "on")),
+      ("function true() { }", reserved("1:10", "true")),
+      ("function f(a, let) { }", reserved("1:15", "let")),
+      ("on message(a, false) { }", reserved("1:15", "false")),
+      ("on message(function, b) { }", reserved("1:12", "function")),
+      ("on let.pressed { }", reserved("1:4", "let")),
+      (
+        "function f() { let import = 1; }",
+        reserved("1:20", "import"),
+      ),
+      ("function f() { a(on); }", reserved("1:18", "on")),
+      (
+        "function f() { on(); }",
+        "1:16 [on] Unexpected `on`, it can't be inside a block".to_string(),
+      ),
+      ("import { a, on } from \"./a.lxs\";", reserved("1:13", "on")),
+      (
+        "import {\n  on,\n  a\n} from \"./a.lxs\";",
+        reserved("2:3", "on"),
+      ),
+      (
+        "import { on } site from \"./site.json\";",
+        reserved("1:10", "on") + ". Rename the UI object in CatWeb",
+      ),
+      // Reserved words where they belong
+      (
+        "function f() { a = true b; }",
+        "1:25 [b] Unexpected `b`, expected `;`".to_string(),
+      ),
+      (
+        "function f() { let = 1; }",
+        "1:20 [=] Unexpected `=`, expected a name".to_string(),
+      ),
+      (
+        "function f() { a(function() { a(); }); }",
+        "1:26 [(] Unexpected `(`, expected a name".to_string(),
+      ),
+    ] {
+      assert_eq!(errors(input), [expected], "{input}");
+    }
+  }
+
+  #[test]
+  fn test_unclosed_parentheses_of_headers_are_errors_once() {
+    for (input, expected, items) in [
+      (
+        "on message(a, b",
+        "1:15 [b] Expected `)` after this",
+        "on message 0",
+      ),
+      (
+        "on message(a { f(); }",
+        "1:12 [a] Expected `)` after this",
+        "on message 1",
+      ),
+      (
+        "function f(a {\n  f();\n}",
+        "1:12 [a] Expected `)` after this",
+        "f 1",
+      ),
+    ] {
+      assert_eq!(errors(input), [expected], "{input}");
+      assert_eq!(outline(input), [items], "{input}");
+    }
+    assert_eq!(errors("on key(\"E\"").len(), 1);
+  }
+
+  #[test]
   fn test_strings_can_contain_comment_markers() {
     let program = Parser
       .parse_program_from_str("function f() { a(\"https://example.com\", #\" // \"); } // end")
@@ -348,6 +421,15 @@ on key("E").pressed(name) { f(name)(1); a = !b; } // d"#;
 
   #[test]
   fn test_code_that_is_too_deep_is_an_error() {
+    std::thread::Builder::new()
+      .stack_size(crate::parser::STACK_SIZE)
+      .spawn(check_code_that_is_too_deep)
+      .unwrap()
+      .join()
+      .unwrap();
+  }
+
+  fn check_code_that_is_too_deep() {
     let long = |text: &str| text.repeat(20_000);
     for body in [
       format!("{}a", long("(")),
@@ -365,7 +447,11 @@ on key("E").pressed(name) { f(name)(1); a = !b; } // d"#;
     }
     let input = format!("function f() {{ a(1{}); }}", ", -1".repeat(20_000));
     assert_eq!(errors(&input), [""; 0]);
-    let deepest = format!("function f() {{ {}a{}; }}", "a(".repeat(64), ")".repeat(64));
+    let deepest = format!(
+      "function f() {{ {}a{}; }}",
+      "a(".repeat(1000),
+      ")".repeat(1000)
+    );
     assert_eq!(errors(&deepest), [""; 0]);
   }
 }

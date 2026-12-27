@@ -32,15 +32,11 @@ enum Command {
   Lsp,
 }
 
-/// Enough for the deepest expressions that the parser allows. The main thread's size depends on
-/// the operating system.
-const STACK_SIZE: usize = 16 * 1024 * 1024;
-
 // FIXME: Implement proper CLI
 fn main() -> ExitCode {
   let args = Args::parse();
   let result = std::thread::Builder::new()
-    .stack_size(STACK_SIZE)
+    .stack_size(parser::STACK_SIZE)
     .spawn(|| run(args))
     .expect("Threads should be available")
     .join();

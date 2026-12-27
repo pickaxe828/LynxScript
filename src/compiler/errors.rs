@@ -53,6 +53,12 @@ pub struct Located {
   error: anyhow::Error,
 }
 
+impl Located {
+  pub fn new(span: Span, error: anyhow::Error) -> Self {
+    Self { span, error }
+  }
+}
+
 impl std::fmt::Display for Located {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(f, "{:#}", self.error)
@@ -71,7 +77,7 @@ impl<T> At<T> for Result<T, anyhow::Error> {
     self.map_err(|error| {
       error
         .downcast::<Located>()
-        .unwrap_or_else(|error| Located { span, error })
+        .unwrap_or_else(|error| Located::new(span, error))
     })
   }
 }

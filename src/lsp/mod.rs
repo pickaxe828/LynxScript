@@ -18,6 +18,8 @@ use lsp_types::{
 };
 use serde::de::DeserializeOwned;
 
+use crate::compiler::Compiler;
+
 mod analysis;
 mod test;
 
@@ -174,7 +176,7 @@ impl Server {
       .documents
       .iter()
       .filter_map(|(uri, document)| {
-        let path = std::fs::canonicalize(file_path(uri)?).ok()?;
+        let path = Compiler::canonical_path(&file_path(uri)?);
         Some((path, document.text.clone()))
       })
       .collect();

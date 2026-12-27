@@ -185,11 +185,14 @@ pub struct Parsed {
   pub errors: Vec<SyntaxError>,
 }
 
+/// How much stack a thread needs to parse and compile code that is as deep as the limits below
+/// allow. In a debug build, that takes up to 9 KB for each parenthesis and 6 KB for each step of
+/// depth, so less than half of this. Threads usually have less, depending on the operating system.
+pub const STACK_SIZE: usize = 64 * 1024 * 1024;
 /// How many parentheses can be open at once.
-const MAX_NESTING: usize = 64;
+const MAX_NESTING: usize = 1000;
 /// How deep an expression's tree can be, which also grows with every operator in a row.
-/// Limited because every step takes space on the stack.
-const MAX_DEPTH: usize = 256;
+const MAX_DEPTH: usize = 4000;
 
 // Defines the associativity and precedence of operators
 lazy_static::lazy_static! {
