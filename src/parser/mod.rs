@@ -391,23 +391,24 @@ impl Builder<'_> {
   }
 
   fn build_event(&self, input: Pair<Rule>) -> Result<EventReference, SyntaxError> {
-    let mut inner = input.into_inner();
-    let first = self.build_identifier(&inner.next().expect("Event should start with a name"));
+    let mut first = None;
     let mut key = None;
-    let mut name = None;
-    for pair in inner {
-      match pair.as_rule() {
-        Rule::KeyName => {
+    let mut second = None;
+    for pair in input.into_inner() {
+      match pair.as_node_tag() {
+        Some("first") => first = Some(self.build_identifier(&pair)),
+        Some("key") => {
           let literal = pair
             .into_inner()
             .next()
             .expect("Key name should be a string");
           key = Some(self.build_string(&literal));
         }
-        Rule::Identifier => name = Some(self.build_identifier(&pair)),
-        rule => unreachable!("Unexpected rule in event: {:?}", rule),
+        Some("second") => second = Some(self.build_identifier(&pair)),
+        tag => unreachable!("Unexpected tag in event: {:?}", tag),
       }
     }
+    let first = first.expect("Event should start with a name");
 
     if first.value != "key" {
       if key.is_some() {
@@ -419,7 +420,7 @@ impl Builder<'_> {
           span: first.span,
         });
       }
-      return Ok(match name {
+      return Ok(match second {
         Some(name) => EventReference {
           target: Some(EventTarget::UIObject(first)),
           name,
@@ -430,7 +431,7 @@ impl Builder<'_> {
         },
       });
     }
-    let name = name.ok_or_else(|| SyntaxError {
+    let name = second.ok_or_else(|| SyntaxError {
       message:
         "`key` needs an event, use `key(\"E\").pressed` for one key or `key.pressed` for any key"
           .to_string(),
@@ -461,16 +462,22 @@ impl Builder<'_> {
         })
       }
       Rule::AssignmentStatement => {
-        let mut sides = input
+        let assignment = input
           .into_inner()
           .next()
-          .expect("Assignment should not be empty")
-          .into_inner();
-        let lhs = sides.next().expect("Assignment should have a left side");
-        let rhs = sides.next().expect("Assignment should have a right side");
+          .expect("Assignment should not be empty");
+        let mut lhs = None;
+        let mut rhs = None;
+        for pair in assignment.into_inner() {
+          match pair.as_node_tag() {
+            Some("lhs") => lhs = Some(self.build_primary(pair, 0)?),
+            Some("rhs") => rhs = Some(self.build_expression(pair, 0)?),
+            tag => unreachable!("Unexpected tag in assignment: {:?}", tag),
+          }
+        }
         Ok(Statement::Assignment {
-          lhs: self.build_primary(lhs, 0)?,
-          rhs: self.build_expression(rhs, 0)?,
+          lhs: lhs.expect("Assignment should have a left side"),
+          rhs: rhs.expect("Assignment should have a right side"),
         })
       }
       rule => unreachable!("Expected statement, found {:?}", rule),
