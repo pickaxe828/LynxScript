@@ -36,7 +36,6 @@ jobs:
       # The Marketplace takes every version only once. Use the one in package.json if it's new,
       # or else the patch version after the latest published one.
       - name: Choose the version
-        id: version
         run: |
           current=$(jq -er .version package.json)
           published=$(npx vsce show "$EXTENSION" --json | jq -er '.versions[0].version')
@@ -47,22 +46,19 @@ jobs:
             version=${published%.*}.$((${published##*.} + 1))
           fi
           echo "Published: $published, publishing: $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       # Also checks the types
       - run: npx vsce publish "$VERSION" --oidc --no-git-tag-version --no-update-package-json
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-      # New versions take a few minutes to show up. The next run has to see this one to choose its own.
+      # New versions take a few minutes to show up and to be validated, which sets their flags to 1.
+      # The next run has to see this one to choose its own.
       - name: Wait until the version is available
         run: |
           for _ in {1..60}; do
             if npx vsce show "$EXTENSION" --json |
-              jq -e --arg version "$VERSION" 'any(.versions[]; .version == $version)' > /dev/null; then
+              jq -e --arg version "$VERSION" 'any(.versions[]; .version == $version and .flags == 1)' > /dev/null; then
               exit 0
             fi
             sleep 15
           done
           echo "::error::$VERSION is still not on the Marketplace"
           exit 1
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
