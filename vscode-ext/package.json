@@ -27,9 +27,9 @@
       "properties": {
         "lynxscript.lyncPath": {
           "type": "string",
-          "default": "lync",
+          "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "Path to `lync`, the LynxScript compiler, which finds errors and event parameter names. By default, it's looked up on the `PATH`."
+          "markdownDescription": "Path to `lync`, the LynxScript compiler, which finds errors and event parameter names. By default, the one that comes with the extension is used. If there is none for your platform, it's looked up on the `PATH`."
         }
       }
     },

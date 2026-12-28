@@ -1,0 +1,73 @@
+name: Package extension
+
+# Makes a package for each platform, which has lync for that platform in it
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Otherwise, lync needs a runtime library that isn't on every Windows computer
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+  CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  package:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: win32-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { platform: win32-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          # musl works on every distribution, no matter how old its libraries are
+          - { platform: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { platform: darwin-x64, os: macos-latest, target: x86_64-apple-darwin }
+          - { platform: darwin-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          # For all other platforms. It has no lync in it, and uses an installed one instead
+          - { platform: universal, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: vscode-ext
+    env:
+      PACKAGE: lynxscript-${{ matrix.platform }}.vsix
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - if: matrix.target
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - if: matrix.target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - if: matrix.target
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }}
+          mkdir bin
+          cp ../target/${{ matrix.target }}/release/lync${{ runner.os == 'Windows' && '.exe' || '' }} bin/
+      - run: npm ci
+      # Also checks the types
+      - run: npm run package -- --out "$PACKAGE" ${{ matrix.target && format('--target {0}', matrix.platform) || '' }}
+      - name: Run lync from the package
+        if: matrix.target
+        run: |
+          mkdir unpacked
+          # Windows has no unzip, but its tar can read zip files
+          if [ "$RUNNER_OS" = Windows ]; then
+            /c/Windows/System32/tar.exe -xf "$PACKAGE" -C unpacked
+          else
+            unzip -q "$PACKAGE" -d unpacked
+          fi
+          unpacked/extension/bin/lync lsp --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension-${{ matrix.platform }}
+          path: vscode-ext/${{ env.PACKAGE }}
+          if-no-files-found: error

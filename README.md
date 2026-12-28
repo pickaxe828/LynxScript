@@ -77,7 +77,7 @@ lync -c ./src/main.lxs
 ```
 
 ### Editor support
-The VS Code extension in [`vscode-ext`](vscode-ext) highlights code, shows errors while you type, and shows the names of the values that events provide. The last two need `lync` to be installed.
+The VS Code extension in [`vscode-ext`](vscode-ext) highlights code, shows errors while you type, and shows the names of the values that events provide. It comes with its own `lync` on Windows, macOS and Linux.
 
 Other editors can get them from the language server too, by running `lync lsp`. It talks over stdin and stdout.
 
@@ -134,7 +134,9 @@ cd vscode-ext
 npm ci
 npm run package # Makes a .vsix file, which you can install in VS Code
 ```
-To try changes, open the `vscode-ext` folder in VS Code and press F5. The extension uses the `lync` on your `PATH`, unless you set `lynxscript.lyncPath` to another one like `target/debug/lync`, as an absolute path.
+To try changes, open the `vscode-ext` folder in VS Code and press F5. It uses the `lync` on your `PATH`, unless you set `lynxscript.lyncPath` to another one like `target/debug/lync`, as an absolute path.
+
+Published packages have `lync` in them, built from the same commit. To get changes of the language server to users, publish a new version of the extension.
 
 List notable changes under Unreleased in [the changelog](vscode-ext/CHANGELOG.md). To publish them to the [Marketplace](https://marketplace.visualstudio.com/items?itemName=Pickaxe828.lynxscript):
 1. Raise the version with `npm version <version> --no-git-tag-version`

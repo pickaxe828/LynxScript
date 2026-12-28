@@ -33,15 +33,4 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
   extension:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: vscode-ext
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - run: npm ci
-      # Also checks the types
-      - run: npm run package
+    uses: ./.github/workflows/package-extension.yml

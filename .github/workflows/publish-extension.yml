@@ -8,49 +8,82 @@ on:
   # For trying again after a failure
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  EXTENSION: Pickaxe828.lynxscript
+
+defaults:
+  run:
+    # Unlike the default, this also fails if a command before a pipe does
+    shell: bash
+    working-directory: vscode-ext
+
 jobs:
-  publish:
+  check:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # Signs in to the Marketplace, which trusts this workflow by its file name
-      id-token: write
-    env:
-      EXTENSION: Pickaxe828.lynxscript
-    defaults:
-      run:
-        # Unlike the default, this also fails if a command before a pipe does
-        shell: bash
-        working-directory: vscode-ext
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_new: ${{ steps.version.outputs.is_new }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm ci
+      # The universal package is published last, so versions without it are new or incomplete
       - name: Check if the version is new
         id: version
         run: |
           version=$(jq -er .version package.json)
           is_new=$(npx vsce show "$EXTENSION" --json |
-            jq -r --arg version "$version" 'all(.versions[]; .version != $version)')
+            jq -r --arg version "$version" 'all(.versions[]; .version != $version or .targetPlatform != null)')
           echo "Version $version is new: $is_new"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "is_new=$is_new" >> "$GITHUB_OUTPUT"
-      # Also checks the types
-      - if: steps.version.outputs.is_new == 'true'
-        run: npx vsce publish --oidc
+
+  package:
+    needs: check
+    if: needs.check.outputs.is_new == 'true'
+    uses: ./.github/workflows/package-extension.yml
+
+  publish:
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Signs in to the Marketplace, which trusts this workflow by its file name
+      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: extension-*
+          merge-multiple: true
+          path: vscode-ext/packages
+      # Skips packages that were already published before an earlier run failed
+      - run: >-
+          npx vsce publish --oidc --skip-duplicate
+          --packagePath packages/lynxscript-{win32,linux,darwin}-*.vsix packages/lynxscript-universal.vsix
       # Uploads can still be rejected afterwards. Versions that were accepted have their flags set to 1.
-      - name: Wait until the version is available
-        if: steps.version.outputs.is_new == 'true'
+      - name: Wait until all packages are available
         run: |
+          packages=(packages/*.vsix)
           for _ in {1..60}; do
             if npx vsce show "$EXTENSION" --json |
-              jq -e --arg version "$VERSION" 'any(.versions[]; .version == $version and .flags == 1)' > /dev/null; then
+              jq -e --arg version "$VERSION" --argjson count "${#packages[@]}" \
+                '[.versions[] | select(.version == $version and .flags == 1)] | length == $count' > /dev/null; then
               exit 0
             fi
             sleep 15
           done
-          echo "::error::$VERSION is still not on the Marketplace"
+          echo "::error::$VERSION is still not on the Marketplace for all platforms"
           exit 1

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `lync` now comes with the extension on Windows, macOS and Linux, so it doesn't need to be installed for errors and event parameter names. To keep using your own, set `lynxscript.lyncPath`
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

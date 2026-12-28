@@ -1,14 +1,20 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import * as vscode from "vscode";
 import { LanguageClient } from "vscode-languageclient/node";
 
 let client: LanguageClient | undefined;
+/** The `lync` that comes with the extension. Packages for some platforms don't have it. */
+let includedLync: string;
 /** Files that open files can import. */
 let importableFiles: vscode.FileSystemWatcher;
 /** Starts and stops wait for each other, so that two servers never run at once. */
 let queue = Promise.resolve();
 
 export function activate(context: vscode.ExtensionContext) {
+  includedLync = context.asAbsolutePath(
+    process.platform === "win32" ? "bin/lync.exe" : "bin/lync",
+  );
   importableFiles = vscode.workspace.createFileSystemWatcher("**/*.{lxs,json}");
   context.subscriptions.push(
     importableFiles,
@@ -52,7 +58,8 @@ async function stop() {
 
 async function start() {
   const command =
-    vscode.workspace.getConfiguration("lynxscript").get<string>("lyncPath")?.trim() || "lync";
+    vscode.workspace.getConfiguration("lynxscript").get<string>("lyncPath")?.trim() ||
+    (existsSync(includedLync) ? includedLync : "lync");
   const problem = await findProblem(command);
   if (problem) {
     // Not awaited, as the message may stay open for long

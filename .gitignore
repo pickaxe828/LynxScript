@@ -3,3 +3,4 @@
 **/*.vsix
 /vscode-ext/node_modules
 /vscode-ext/dist
+/vscode-ext/bin
