@@ -32,6 +32,15 @@ So "If exists" means "is not null".
 - A "Repeat" inside "Iterate through" leaves `{l!index}` alone.
 - "Repeat forever" without a "Wait" doesn't hold up other cards. A second card kept logging every second, and button presses still worked. The loop only contained one "Set" block, so this doesn't show how a heavier one affects speed.
 
+## Functions as values
+
+- "Set entry ... to function" (block 131) fails with "Function not found", even if the function exists.
+- "Run function" with a name from a variable, such as `{l!f}`, fails with "Function not found" too.
+- An error inside a function ends that function, which then returns null. The caller goes on.
+- "Run function" with null fails with "Invalid argument #1".
+
+So functions can't be stored, returned or passed around. Whether a stored function could be run isn't known, as storing it already fails. Run the script below again if CatWeb fixes that.
+
 ## Not tested
 
 These come from the unofficial [catweb-docs](https://github.com/Mailo037/catweb-docs/blob/main/game/JSONScript.md):
@@ -186,6 +195,68 @@ on loaded {
   #0(#"Log", "B: tick");
   #3(#"Wait", 1, #"seconds");
   #25(#"end");
+}
+```
+
+</details>
+
+<details>
+<summary>Functions as values</summary>
+
+If `hello ran` shows up in the console, functions can be used as values after all.
+
+```js
+function hello(unused) {
+  #0(#"Log", "hello ran");
+}
+
+function give(unused) {
+  #54(#"Create table", "l!t");
+  #131(#"Set entry", "fn", #"of", "l!t", #"to", "hello");
+  #56(#"Get entry", "fn", #"of", "l!t", #"→", "l!f");
+  #115(#"Return", "{l!f}");
+}
+
+on loaded {
+  #0(#"Log", "G1 stored, run {l!f}: start");
+  #54(#"Create table", "l!t");
+  #131(#"Set entry", "fn", #"of", "l!t", #"to", "hello");
+  #56(#"Get entry", "fn", #"of", "l!t", #"→", "l!f");
+  #92(#"If", "l!f", #"exists");
+  #0(#"Log", "G1: has a value [{l!f}]");
+  #112(#"else");
+  #0(#"Log", "G1: null");
+  #25(#"end");
+  #132(#"Run function", "{l!f}", "-", #"→", "l!r");
+  #0(#"Log", "G1 stored, run {l!f}: end");
+}
+
+on loaded {
+  #0(#"Log", "G2 stored, run l!f: start");
+  #54(#"Create table", "l!t");
+  #131(#"Set entry", "fn", #"of", "l!t", #"to", "hello");
+  #56(#"Get entry", "fn", #"of", "l!t", #"→", "l!f");
+  #132(#"Run function", "l!f", "-", #"→", "l!r");
+  #0(#"Log", "G2 stored, run l!f: end");
+}
+
+on loaded {
+  #0(#"Log", "G3 returned, run {l!f}: start");
+  #132(#"Run function", "give", "-", #"→", "l!f");
+  #92(#"If", "l!f", #"exists");
+  #0(#"Log", "G3: has a value [{l!f}]");
+  #112(#"else");
+  #0(#"Log", "G3: null");
+  #25(#"end");
+  #132(#"Run function", "{l!f}", "-", #"→", "l!r");
+  #0(#"Log", "G3 returned, run {l!f}: end");
+}
+
+on loaded {
+  #0(#"Log", "G4 name as text: start");
+  #11(#"Set", "l!f", #"to", "hello");
+  #132(#"Run function", "{l!f}", "-", #"→", "l!r");
+  #0(#"Log", "G4 name as text: end");
 }
 ```
 
