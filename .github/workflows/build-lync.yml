@@ -1,0 +1,71 @@
+name: Build lync
+
+# Makes a download for each platform, with lync and the license in it
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Otherwise, lync needs a runtime library that isn't on every Windows computer
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+  CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { platform: windows-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          # musl works on every distribution, no matter how old its libraries are
+          - { platform: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { platform: macos-x64, os: macos-latest, target: x86_64-apple-darwin }
+          - { platform: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      # No version in the name, so that links to the latest release keep working
+      NAME: lync-${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Pack
+        run: |
+          mkdir pack
+          cp LICENSE pack/
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/lync.exe" pack/
+            # Unlike the tar of Git Bash, the one of Windows can make zip files
+            /c/Windows/System32/tar.exe -a -cf "$NAME.zip" -C pack LICENSE lync.exe
+          else
+            cp "target/$TARGET/release/lync" pack/
+            tar -czf "$NAME.tar.gz" -C pack LICENSE lync
+          fi
+      - name: Run lync from the download
+        run: |
+          mkdir unpacked
+          if [ "$RUNNER_OS" = Windows ]; then
+            /c/Windows/System32/tar.exe -xf "$NAME.zip" -C unpacked
+          else
+            tar -xzf "$NAME.tar.gz" -C unpacked
+          fi
+          unpacked/lync --version
+          unpacked/lync --compile src/compiler/fixtures/handlers/imports_main.lxs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.*
+          if-no-files-found: error
