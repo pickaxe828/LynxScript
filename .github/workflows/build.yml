@@ -45,3 +45,7 @@ jobs:
       - run: npm ci
       # Also checks the types
       - run: npm run package
+
+  # Finds platforms that lync doesn't build on before a release does
+  binaries:
+    uses: ./.github/workflows/build-lync.yml

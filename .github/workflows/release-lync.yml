@@ -1,0 +1,65 @@
+name: Release lync
+
+on:
+  push:
+    branches: [master]
+    # Has the version, which is raised to release a new one
+    paths: [Cargo.toml]
+  # For trying again after a failure
+  workflow_dispatch:
+
+# Two runs at once could both try to release the same version
+concurrency: release-lync
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      is_new: ${{ steps.version.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check if the version is new
+        id: version
+        # Unlike the default, this also fails if a command before a pipe does
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v$(cargo metadata --no-deps --locked --format-version 1 | jq -er '.packages[0].version')
+          is_new=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" |
+            jq -rs --arg tag "$tag" 'all(.[][]; .tag_name != $tag)')
+          echo "$tag is new: $is_new"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "is_new=$is_new" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.is_new == 'true'
+    uses: ./.github/workflows/build-lync.yml
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      # Creates the release and its tag
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: downloads
+          merge-multiple: true
+      - name: Create the release
+        working-directory: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "LynxScript $TAG" --generate-notes -- *

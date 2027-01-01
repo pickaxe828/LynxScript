@@ -98,13 +98,30 @@ Other editors can get them from the language server too, by running `lync lsp`. 
   - [ ] Dead code elimination
 
 ## Installation
+### Download
+1. Download the file for your computer from the [releases](https://github.com/pickaxe828/LynxScript/releases):
+
+   | | Intel/ AMD | ARM |
+   | --- | --- | --- |
+   | Windows | `lync-windows-x64.zip` | `lync-windows-arm64.zip` |
+   | macOS | `lync-macos-x64.tar.gz` | `lync-macos-arm64.tar.gz` (Apple silicon) |
+   | Linux | `lync-linux-x64.tar.gz` | `lync-linux-arm64.tar.gz` |
+2. Unpack it, and move `lync` to a folder on your `PATH`
+3. You can now use the `lync` command in your terminal to compile LynxScript files!
+
+The downloads aren't signed, so your computer may warn you about them or block them:
+- **macOS:** run `xattr -d com.apple.quarantine <path_to_lync>`
+- **Windows:** choose "More info", then "Run anyway"
+
+`SHA256SUMS` in each release has the checksums of the files.
+
+### Build it yourself
 1. Install Rust and Cargo from [the official Rust website](https://rust-lang.org/)
 2. Clone the repository
 3. Go to the project directory and install the CLI tool with the following command:
 ```bash
 cargo install --path .
 ```
-4. You can now use the `lync` command in your terminal to compile LynxScript files!
 
 ## Development
 ### Prerequisites
@@ -127,6 +144,11 @@ cargo run -- --compile "<path_to_your_script>.lxs" --output "<path_to_destinatio
 cargo run -- -c "<path_to_your_script>.lxs" 
 # -c is shorthand for --compile, and -o for --output
 ```
+
+### Releasing `lync`
+Raise `version` in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and merge both into `master`. CI then builds `lync` for every platform and creates a release with the downloads. It does nothing if that version has been released already.
+
+If a release fails, run the "Release lync" workflow again by hand.
 
 ### VS Code extension
 ```bash
